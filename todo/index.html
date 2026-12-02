@@ -18,11 +18,31 @@
       <button type="submit">Thêm</button>
     </form>
 
+    <!-- Ô sổ xuống chọn ngày để xem lại, và nút Lưu -->
+    <div class="day-bar">
+      <select id="day-select" title="Chọn ngày để xem lại"></select>
+      <button id="save-btn">💾 Lưu</button>
+    </div>
+
+    <!-- Tóm tắt ngày đang xem: bao nhiêu việc xong, bao nhiêu chưa xong -->
+    <p id="day-summary"></p>
+
     <!-- 3 nút lọc. "data-filter" cho JavaScript biết nút nào lọc kiểu nào -->
     <div class="filters">
       <button class="filter-btn active" data-filter="all">Tất cả</button>
       <button class="filter-btn" data-filter="active">Chưa xong</button>
       <button class="filter-btn" data-filter="done">Đã xong</button>
+    </div>
+
+    <!-- Dòng tiêu đề các cột. Ẩn khi danh sách trống -->
+    <div id="list-head">
+      <span class="head-text">Việc</span>
+      <span class="category">Loại</span>
+      <span class="time">Bắt đầu</span>
+      <span class="time">Kết thúc</span>
+      <span class="deadline">Hạn</span>
+      <span class="bell-gap"></span>
+      <span class="head-gap"></span>
     </div>
 
     <!-- Danh sách việc. Lúc đầu trống, JavaScript sẽ thêm từng dòng <li> vào đây -->

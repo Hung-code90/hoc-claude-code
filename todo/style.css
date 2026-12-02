@@ -15,7 +15,7 @@ body {
 /* ===== Khung trắng ở giữa ===== */
 .card {
   background: white;
-  width: 420px;
+  width: 660px;                   /* rộng hơn để có chỗ cho cột Loại, Hạn và chuông */
   max-width: 92vw;                /* màn hình nhỏ thì co lại */
   padding: 28px 32px;
   border-radius: 16px;
@@ -57,6 +57,50 @@ button {
   color: white;
   font-weight: bold;
   padding: 10px 18px;
+}
+
+/* ===== Hàng chọn ngày + nút Lưu ===== */
+.day-bar {
+  display: flex;                  /* ô chọn ngày và nút Lưu nằm cùng một hàng */
+  gap: 8px;
+  margin-top: 10px;
+}
+#day-select {
+  flex: 1;                        /* ô chọn ngày chiếm hết chỗ còn lại */
+  font-size: 14px;
+  padding: 8px 10px;
+  border: 2px solid #ddd;
+  border-radius: 8px;
+  background: white;
+  color: #333;
+  cursor: pointer;
+}
+#day-select:focus {
+  outline: none;
+  border-color: #5b6ee1;
+}
+#save-btn {
+  background: white;
+  color: #5b6ee1;
+  border: 2px solid #5b6ee1;
+  font-weight: bold;
+  padding: 8px 14px;
+}
+
+/* Dòng tóm tắt ngày đang xem */
+#day-summary {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: #777;
+}
+.count-done {                     /* số việc đã xong: xanh lá */
+  color: #3a9d6b;
+  font-weight: bold;
+}
+.count-left {                     /* số việc chưa xong: đỏ */
+  color: #d9534f;
+  font-weight: bold;
 }
 
 /* ===== Nút lọc ===== */
@@ -110,6 +154,145 @@ button {
 }
 .delete-btn:hover {               /* rê chuột vào thì rõ hơn */
   opacity: 1;
+}
+
+/* ===== 2 cột giờ: Bắt đầu | Kết thúc ===== */
+.time {
+  width: 56px;                    /* mỗi cột rộng cố định để các dòng thẳng hàng */
+  flex-shrink: 0;                 /* không bị bóp nhỏ khi chữ việc dài */
+  text-align: center;
+  font-size: 13px;
+  color: #888;
+}
+.time.end {                       /* giờ kết thúc màu xanh lá cho dễ nhận ra */
+  color: #3a9d6b;
+}
+
+/* ===== Cột Loại (ô sổ xuống) ===== */
+.category {
+  width: 112px;                   /* rộng cố định để các dòng thẳng hàng */
+  flex-shrink: 0;
+}
+select.category {
+  font-size: 13px;
+  padding: 3px 2px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  background: white;
+  color: #555;
+  cursor: pointer;
+}
+select.category:focus {
+  outline: none;
+  border-color: #5b6ee1;          /* cùng màu tím xanh với ô nhập */
+}
+
+/* ===== Cột Hạn (ô chọn giờ) ===== */
+.deadline {
+  width: 92px;                    /* rộng cố định để các dòng thẳng hàng */
+  flex-shrink: 0;
+}
+input.deadline {
+  font-size: 13px;
+  padding: 3px 2px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+  color: #555;
+  font-family: inherit;
+}
+input.deadline:focus {
+  outline: none;
+  border-color: #5b6ee1;
+}
+
+/* ===== Ô chuông ===== */
+.bell,
+.bell-gap {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+}
+.bell {
+  line-height: 26px;
+  text-align: center;
+  font-size: 15px;
+  border-radius: 6px;
+  visibility: hidden;             /* mặc định ẩn (chưa đặt hạn hoặc đã xong) */
+}
+.bell.waiting {                   /* có hạn nhưng chưa tới giờ: hiện mờ */
+  visibility: visible;
+  opacity: 0.35;
+}
+.bell.overdue {                   /* quá hạn mà chưa xong: ô đỏ nháy liên tục */
+  visibility: visible;
+  background: #d9534f;
+  animation: blink 1s infinite;   /* chạy hiệu ứng "blink" mỗi 1 giây, lặp mãi */
+}
+@keyframes blink {                /* hiệu ứng nháy: giữa chừng thì mờ đi */
+  50% { opacity: 0.15; }
+}
+
+/* Dòng tiêu đề các cột */
+#list-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0 4px 6px;
+  border-bottom: 2px solid #eee;
+  font-size: 12px;
+  font-weight: bold;
+  color: #999;
+}
+#list-head[hidden] {               /* cần dòng này vì "display: flex" ở trên sẽ đè lên "hidden" */
+  display: none;
+}
+#list-head .time {
+  font-size: 12px;
+  color: #999;
+}
+.head-text {
+  flex: 1;
+  padding-left: 28px;             /* lùi vào cho thẳng với chữ việc (bỏ qua ô tích) */
+}
+.head-gap,
+.delete-btn {
+  width: 36px;                    /* cột nút xóa: rộng bằng nhau ở tiêu đề và mỗi dòng */
+  padding: 0;
+  flex-shrink: 0;
+}
+
+/* ===== Màn hình hẹp (dưới 720 điểm ảnh) =====
+   Thu gọn khoảng cách và các cột phụ để cột tên việc không bị ép quá nhỏ.
+   Màn hình rộng thì không bị ảnh hưởng gì. */
+@media (max-width: 720px) {
+  .card {
+    padding: 20px 14px;
+  }
+  #todo-list li,
+  #list-head {
+    gap: 5px;
+  }
+  .head-text {
+    padding-left: 23px;           /* 18px ô tích + 5px khoảng cách */
+  }
+  .category {
+    width: 96px;
+  }
+  select.category,
+  input.deadline {
+    font-size: 12px;
+  }
+  .time {
+    width: 40px;
+    font-size: 12px;
+  }
+  .deadline {
+    width: 88px;
+  }
+  .head-gap,
+  .delete-btn {
+    width: 26px;
+  }
 }
 
 /* Câu khi danh sách trống */
