@@ -40,12 +40,14 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Thử nghiệm làm mất việc thật của tôi → sao lưu `localStorage.getItem('todos')` trước, thử xong trả lại.
 
 ## Tiến độ
-**Đã xong**
-- Pomodoro: đếm ngược 3 chế độ, tự chuyển chế độ, tiếng bíp, đếm 🍅, ô cài số phút, nghỉ dài sau 4 phiên (khóa nút, nhắc đi lại).
+**Đã làm hôm nay (02/12/2026)**
+- Pomodoro: đếm ngược 3 chế độ, tự chuyển chế độ, tiếng bíp, đếm 🍅, ô cài số phút, nghỉ dài sau 4 phiên (khóa nút, nhắc đi lại). Tập tìm lỗi `data-mode` (đã tự sửa).
 - Todo: thêm/tích/xóa/lọc, lưu localStorage, giờ bắt đầu và kết thúc, loại (sổ xuống) + tự xếp theo ưu tiên (Công việc → Học tập → Việc nhà → Sức khỏe → Khác), xem theo ngày + tóm tắt (số chưa xong tô đỏ), nút Lưu, hạn chót + chuông nháy đỏ, chuyển việc chưa xong sang ngày khác.
-- Git đã khởi tạo, có `.gitignore`.
+- Git: khởi tạo, khai báo tên và email, có `.gitignore`, đã commit đến "Viết lại CLAUDE.md theo 5 mục".
+- CLAUDE.md viết lại theo 5 mục.
 
 **Việc tiếp theo**
-- Xóa dòng thừa `3:28 PM 12/2/2026` ở dòng 24 của `pomodoro/index.html`.
-- Commit các thay đổi gần đây của `todo/`, `CLAUDE.md` và `.gitignore`.
+- Xóa dòng thừa `3:28 PM 12/2/2026` ở dòng 24 của `pomodoro/index.html` (vẫn còn).
+- Kiểm tra lại chuông tự chuyển sang nháy đỏ khi tới giờ hạn (chưa ai ngồi chờ thử).
+- Làm rõ quy ước "chỉ 1 file HTML": giữ 3 tệp như hiện tại hay gộp CSS/JS vào `index.html`.
 - Gợi ý: nút chuyển riêng từng việc; lưu cài đặt số phút Pomodoro vào localStorage; đưa trang lên mạng (Netlify Drop / Artifact).
