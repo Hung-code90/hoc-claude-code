@@ -1,0 +1,4 @@
+# Danh sách các tệp mà Git sẽ BỎ QUA (không lưu, không đưa lên mạng)
+
+# Cài đặt riêng của Claude Code trên máy này (các quyền đã cho phép)
+.claude/settings.local.json

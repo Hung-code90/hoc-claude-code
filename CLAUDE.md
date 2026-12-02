@@ -1,5 +1,51 @@
-# Hướng dẫn cho Claude
+# CLAUDE.md
 
-- Tôi là người mới học lập trình.
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+## Về tôi
+- Người mới học lập trình: giải thích từng bước thật đơn giản (như cho học sinh lớp 6).
 - Luôn trả lời bằng tiếng Việt.
-- Giải thích từng bước thật đơn giản.
+- Làm xong tính năng nào thì kèm hướng dẫn tự kiểm tra từng bước.
+
+## Danh sách file
+- `pomodoro/index.html`: khung trang đồng hồ (nút chế độ, số giờ, nút điều khiển, ô cài đặt).
+- `pomodoro/style.css`: màu nền theo chế độ, chữ to, khung giữa màn hình.
+- `pomodoro/script.js`: đếm ngược, đổi chế độ, tiếng bíp, nghỉ dài sau 4 phiên, cài số phút.
+- `todo/index.html`: khung trang việc cần làm (ô nhập, chọn ngày, chuyển việc, lọc, tiêu đề cột).
+- `todo/style.css`: trang trí; cột rộng cố định; chuông nháy đỏ; thu gọn khi màn hình < 720px.
+- `todo/script.js`: thêm/tích/xóa, loại + ưu tiên, giờ bắt đầu/kết thúc, hạn chót, theo ngày, lưu localStorage.
+- `.claude/launch.json`: máy chủ xem thử, `pomodoro` cổng 8123, `todo` cổng 8124.
+- `.gitignore`: bỏ qua `.claude/settings.local.json`.
+
+## Quy ước
+- **Mỗi bài chỉ 1 trang HTML** (`index.html`), kèm `style.css` và `script.js`. Không thư viện, framework hay npm.
+- **Màu**:
+  - Pomodoro: đỏ cam `#d9534f` (làm việc), xanh lá `#3a9d6b` (nghỉ ngắn), xanh dương `#3b7bbf` (nghỉ dài).
+  - Todo: nền tím xanh `#5b6ee1`, xanh lá `#3a9d6b` = đã xong, đỏ `#d9534f` = chưa xong / quá hạn. Chữ xám `#333` / `#777` / `#999`, viền `#ddd`.
+- **Đặt tên**: id và class viết `kebab-case` (`add-form`, `todo-list`). Biến JS viết `camelCase`. Hằng số viết HOA (`STORAGE_KEY`, `CATEGORIES`). Biến phần tử thêm đuôi `El`/`Btn` (`countEl`, `saveBtn`). Dùng `data-*` để nút báo cho JS biết nó là gì (`data-mode`, `data-filter`).
+- Chú thích tiếng Việt, chia JS thành `// BƯỚC 1, 2, 3…`. Dùng `function () {}`, `forEach`, `filter` cho dễ đọc.
+- Todo: sửa mảng `todos` → `save()` → `render()` (vẽ lại cả danh sách). Chữ người dùng nhập gán bằng `textContent`.
+- Tôi hay yêu cầu "không thay đổi giao diện". Bắt buộc phải đổi thì đổi ít nhất có thể và nói rõ.
+
+## Lỗi từng gặp và cách tránh
+- Mở `file://` trong khung trình duyệt của app thì CSS/JS không chạy → dùng `preview_start` với tên trong `launch.json`.
+- PowerShell / Terminal báo `EPERM` / `Access is denied` → không tự chạy lệnh, đưa lệnh `git` để tôi tự chạy.
+- `git commit` báo "Author identity unknown" → chạy `git config --global user.name` / `user.email` trước.
+- Dán nhầm chữ vào HTML thì chữ hiện lên trang → sửa xong xem lại cả tệp.
+- Nút chạy sai chế độ do `data-mode` không khớp chữ trên nút → kiểm tra `data-*` khớp với nhãn.
+- Phần tử có `display: flex` thì thuộc tính `hidden` mất tác dụng → thêm `#id[hidden] { display: none; }`.
+- Thêm cột làm tên việc bị ép còn vài chữ một dòng → đo độ rộng; nới khung + `@media (max-width: 720px)`.
+- Gọi `render()` khi đang chỉnh ô giờ thì mất con trỏ → `setDeadline()` chỉ lưu và cập nhật chuông.
+- Việc cũ trong localStorage thiếu trường mới → luôn có giá trị dự phòng (`getDate()`, `todo.category || DEFAULT_CATEGORY`).
+- Thử nghiệm làm mất việc thật của tôi → sao lưu `localStorage.getItem('todos')` trước, thử xong trả lại.
+
+## Tiến độ
+**Đã xong**
+- Pomodoro: đếm ngược 3 chế độ, tự chuyển chế độ, tiếng bíp, đếm 🍅, ô cài số phút, nghỉ dài sau 4 phiên (khóa nút, nhắc đi lại).
+- Todo: thêm/tích/xóa/lọc, lưu localStorage, giờ bắt đầu và kết thúc, loại (sổ xuống) + tự xếp theo ưu tiên (Công việc → Học tập → Việc nhà → Sức khỏe → Khác), xem theo ngày + tóm tắt (số chưa xong tô đỏ), nút Lưu, hạn chót + chuông nháy đỏ, chuyển việc chưa xong sang ngày khác.
+- Git đã khởi tạo, có `.gitignore`.
+
+**Việc tiếp theo**
+- Xóa dòng thừa `3:28 PM 12/2/2026` ở dòng 24 của `pomodoro/index.html`.
+- Commit các thay đổi gần đây của `todo/`, `CLAUDE.md` và `.gitignore`.
+- Gợi ý: nút chuyển riêng từng việc; lưu cài đặt số phút Pomodoro vào localStorage; đưa trang lên mạng (Netlify Drop / Artifact).

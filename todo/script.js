@@ -41,6 +41,8 @@ const headEl     = document.getElementById('list-head');
 const daySelect  = document.getElementById('day-select');
 const summaryEl  = document.getElementById('day-summary');
 const saveBtn    = document.getElementById('save-btn');
+const moveDate   = document.getElementById('move-date');
+const moveBtn    = document.getElementById('move-btn');
 const emptyEl    = document.getElementById('empty');
 const countEl    = document.getElementById('count');
 const clearBtn   = document.getElementById('clear-btn');
@@ -81,6 +83,13 @@ function dateKey(timestamp) {
 function formatDate(key) {
   const parts = key.split('-');   // tách thành ['2026', '12', '02']
   return parts[2] + '/' + parts[1] + '/' + parts[0];
+}
+
+// Tìm ngày hôm sau của một mã ngày. Ví dụ: '2026-12-31' -> '2027-01-01'
+function nextDay(key) {
+  const d = new Date(key + 'T00:00');   // 0 giờ của ngày đó
+  d.setDate(d.getDate() + 1);           // cộng 1 ngày (tự lo chuyện sang tháng, sang năm)
+  return dateKey(d.getTime());
 }
 
 // Lấy ngày của một việc. Việc cũ chưa có "date" thì tính từ giờ bắt đầu
@@ -344,6 +353,14 @@ function render() {
   // Bật hoặc tắt chuông nháy đỏ cho các việc vừa vẽ
   updateBells();
 
+  // Hàng "Chuyển việc chưa xong": mỗi khi đổi ngày đang xem,
+  // ô ngày đích tự điền sẵn ngày hôm sau (bạn vẫn đổi được sang ngày khác)
+  if (moveDate.dataset.forDate !== selectedDate) {
+    moveDate.value = nextDay(selectedDate);
+    moveDate.dataset.forDate = selectedDate;   // ghi nhớ đã điền cho ngày nào
+  }
+  moveBtn.disabled = left === 0;   // không còn việc chưa xong thì khóa nút
+
   // Tô đậm nút lọc đang chọn
   filterBtns.forEach(function (btn) {
     btn.classList.toggle('active', btn.dataset.filter === filter);
@@ -404,6 +421,39 @@ function setDeadline(id, value) {
   return todo;
 }
 
+// Chuyển TẤT CẢ việc chưa xong của ngày đang xem sang ngày trong ô moveDate
+// Việc đã xong thì ở lại ngày cũ. Giờ bắt đầu, loại, hạn chót giữ nguyên
+function moveUnfinished() {
+  const target = moveDate.value;   // ví dụ '2026-12-03'
+
+  // Chưa chọn ngày, hoặc chọn đúng ngày đang xem thì không làm gì
+  if (!target || target === selectedDate) {
+    flashButton(moveBtn, '⚠️ Chọn ngày khác', '➡️ Chuyển');
+    return;
+  }
+
+  let moved = 0;   // đếm số việc đã chuyển
+  todos.forEach(function (todo) {
+    if (getDate(todo) === selectedDate && !todo.done) {
+      todo.date = target;   // đổi ngày của việc
+      moved = moved + 1;
+    }
+  });
+  save();
+
+  selectedDate = target;   // chuyển sang xem ngày mới để thấy ngay các việc vừa chuyển
+  render();
+  flashButton(moveBtn, '✅ Đã chuyển ' + moved + ' việc', '➡️ Chuyển');
+}
+
+// Đổi chữ trên nút trong 2 giây để báo kết quả, rồi trả lại chữ cũ
+function flashButton(button, message, original) {
+  button.textContent = message;
+  setTimeout(function () {
+    button.textContent = original;
+  }, 2000);
+}
+
 // Xóa một việc: giữ lại tất cả các việc có id KHÁC id cần xóa
 function deleteTodo(id) {
   todos = todos.filter(function (todo) { return todo.id !== id; });
@@ -449,6 +499,9 @@ daySelect.addEventListener('change', function () {
   selectedDate = daySelect.value;
   render();
 });
+
+// Nút Chuyển: đưa việc chưa xong sang ngày đã chọn
+moveBtn.addEventListener('click', moveUnfinished);
 
 // Nút Lưu: cất ngay vào trình duyệt và báo "Đã lưu" trong 1,5 giây
 // (Mỗi thao tác cũng đã tự lưu, nút này để bạn chắc chắn và thấy được)

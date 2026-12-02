@@ -27,6 +27,13 @@
     <!-- Tóm tắt ngày đang xem: bao nhiêu việc xong, bao nhiêu chưa xong -->
     <p id="day-summary"></p>
 
+    <!-- Chuyển các việc chưa xong của ngày đang xem sang ngày khác -->
+    <div class="move-bar">
+      <label for="move-date">Chuyển việc chưa xong sang ngày</label>
+      <input type="date" id="move-date">
+      <button id="move-btn">➡️ Chuyển</button>
+    </div>
+
     <!-- 3 nút lọc. "data-filter" cho JavaScript biết nút nào lọc kiểu nào -->
     <div class="filters">
       <button class="filter-btn active" data-filter="all">Tất cả</button>
