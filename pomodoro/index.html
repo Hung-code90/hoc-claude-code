@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Pomodoro</title>
+  <!-- Nối tệp trang trí (CSS) vào trang -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="work">
+
+  <main class="card">
+    <h1>🍅 Đồng hồ đếm giờ</h1>
+
+    <!-- 3 nút chọn chế độ. "data-mode" giúp JavaScript biết nút nào là chế độ nào -->
+    <div class="modes">
+      <button class="mode-btn active" data-mode="work">Làm việc</button>
+      <button class="mode-btn" data-mode="short">Nghỉ ngắn</button>
+      <button class="mode-btn" data-mode="long">Nghỉ dài</button>
+    </div>
+
+    <!-- Chỗ hiện thời gian. JavaScript sẽ thay số này mỗi giây -->
+    <div id="time">25:00</div>
+3:28 PM 12/2/2026
+    <!-- Nút điều khiển -->
+    <div class="controls">
+      <button id="start-btn">Bắt đầu</button>
+      <button id="reset-btn">Đặt lại</button>
+    </div>
+
+    <!-- Số phiên làm việc đã xong -->
+    <p id="count">Đã hoàn thành: 0 🍅</p>
+
+    <!-- Dòng thông báo. "hidden" = ẩn đi, JavaScript sẽ hiện khi cần -->
+    <p id="message" hidden></p>
+
+    <!-- Ô cài đặt. Thẻ <details> bấm vào thì mở ra, bấm lần nữa thì đóng lại -->
+    <details id="settings">
+      <summary>⚙️ Cài đặt số phút</summary>
+      <label>Làm việc <input type="number" id="work-min" min="1" max="120" value="25"> phút</label>
+      <label>Nghỉ ngắn <input type="number" id="short-min" min="1" max="60" value="5"> phút</label>
+      <label>Nghỉ dài <input type="number" id="long-min" min="1" max="60" value="15"> phút</label>
+      <button id="save-btn">Lưu</button>
+    </details>
+  </main>
+
+  <!-- Nối tệp JavaScript (bộ não) vào trang. Đặt cuối để các nút ở trên đã có sẵn -->
+  <script src="script.js"></script>
+</body>
+</html>

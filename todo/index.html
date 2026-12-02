@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Việc cần làm</title>
+  <!-- Nối tệp trang trí (CSS) -->
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+  <main class="card">
+    <h1>📝 Việc cần làm</h1>
+
+    <!-- Ô nhập việc mới. Dùng thẻ <form> để nhấn Enter cũng thêm được -->
+    <form id="add-form">
+      <input type="text" id="new-todo" placeholder="Hôm nay bạn cần làm gì?" maxlength="100">
+      <button type="submit">Thêm</button>
+    </form>
+
+    <!-- 3 nút lọc. "data-filter" cho JavaScript biết nút nào lọc kiểu nào -->
+    <div class="filters">
+      <button class="filter-btn active" data-filter="all">Tất cả</button>
+      <button class="filter-btn" data-filter="active">Chưa xong</button>
+      <button class="filter-btn" data-filter="done">Đã xong</button>
+    </div>
+
+    <!-- Danh sách việc. Lúc đầu trống, JavaScript sẽ thêm từng dòng <li> vào đây -->
+    <ul id="todo-list"></ul>
+
+    <!-- Câu hiện ra khi danh sách trống -->
+    <p id="empty">Chưa có việc nào. Thêm việc đầu tiên nhé! ✍️</p>
+
+    <!-- Dòng cuối: đếm số việc và nút dọn dẹp -->
+    <div class="footer">
+      <span id="count">Còn 0 việc chưa xong</span>
+      <button id="clear-btn">Xóa việc đã xong</button>
+    </div>
+  </main>
+
+  <!-- Nối "bộ não" JavaScript. Đặt cuối để các phần tử ở trên đã có sẵn -->
+  <script src="script.js"></script>
+</body>
+</html>
