@@ -46,6 +46,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Tạo lối tắt bằng `WScript.Shell` với tên có dấu báo "Unable to save shortcut" → lưu tên không dấu rồi `Move-Item` đổi tên. Tệp `.ps1` có chữ Việt phải lưu UTF-8 có BOM.
 - Ngăn kéo `position: fixed` (top 0, bottom 0) bị ngắn lại vì còn `align-self: flex-start` (phần tử fixed trong flex vẫn nghe align-self) → chỉ đặt align-self ở cỡ ≥ 1360px.
 - Khung việc không co lại khi cửa sổ hẹp (tràn ngang) → `.layout { max-width: 100% }` + `.card { min-width: 0 }`.
+- Chèn code JS bằng Python heredoc làm `
+` trong chuỗi thành xuống dòng thật → JS báo `SyntaxError`, cả trang chết. Sửa xong luôn tải lại trang và xem console.
 - Thêm nút vào góc phải khung làm nút đè lên tiêu đề trên điện thoại → `@media (max-width: 560px)` đẩy `h1` xuống.
 
 ## Tiến độ
@@ -66,6 +68,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Todo: giao diện mới — nền trang sáng `#eef0f8`, bóng nhẹ; Lịch + khung việc liền 1 khối (màn hình rộng); dòng việc cao hơn (padding 14px); chuông thành nhãn "🔔 giờ" dưới tên việc (bỏ cột chuông); nút Lưu có biểu tượng SVG, bấm thì xanh lá "Đã lưu ✓".
 - Todo: đóng gói như ứng dụng desktop: biểu tượng riêng + lối tắt Edge chế độ ứng dụng (Edge là trình duyệt mặc định, dữ liệu thật ở đó). Đã tạo lối tắt trên máy.
 - Todo: 3 cỡ cửa sổ (Lịch không còn đè lên khung việc). Cửa sổ < 1000px: tờ ghi chú "📌 Việc gấp" — việc hôm nay chưa xong còn dưới `URGENT_MINUTES` (60) phút tới hạn hoặc quá hạn (đỏ nháy), tích xong được, bấm tên mở chi tiết, tự cập nhật mỗi 10 giây. `isDrawerMode()` giờ chỉ dùng cho Pomodoro.
+- Todo: nút thu nhỏ (giữa ⏱ và ⚙️) → `window.resizeTo/moveTo` còn 1/4 bề ngang, cao hết màn hình, sát mép phải (tự hiện tờ ghi chú); nút ⤢ trên tờ ghi chú phóng to về cỡ cũ (nhớ trong localStorage `windowBeforeMini`). Chỉ chạy trong cửa sổ ứng dụng (lối tắt Desktop), tab thường thì báo hướng dẫn.
 
 **Việc tiếp theo**
 - Thử file mặc định (chọn, tự lưu, mở lại trang tự đọc) và Lưu/Mở bản riêng trên Chrome hoặc Edge thật (khung trình duyệt của app không thử được).

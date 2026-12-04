@@ -131,6 +131,9 @@ const noteListEl  = document.getElementById('note-list');
 const noteEmptyEl = document.getElementById('note-empty');
 const noteFootEl  = document.getElementById('note-foot');
 const URGENT_MINUTES = 60;   // còn dưới bấy nhiêu phút tới hạn thì coi là việc GẤP
+const miniBtn    = document.getElementById('mini-btn');
+const noteMaxBtn = document.getElementById('note-max-btn');
+const WINDOW_KEY = 'windowBeforeMini';   // "ngăn kéo" nhớ vị trí và cỡ cửa sổ trước khi thu nhỏ
 
 // Các phần tử của panel đồng hồ Pomodoro
 const pomoBtn        = document.getElementById('pomo-btn');
@@ -1007,6 +1010,51 @@ function renderNote() {
   noteFootEl.textContent = 'Hôm nay còn ' + left + ' việc chưa xong · Phóng to cửa sổ để xem đầy đủ';
 }
 
+// ----- NÚT THU NHỎ / PHÓNG TO CỬA SỔ -----
+// window.resizeTo / moveTo: đổi cỡ và dời cửa sổ. Trình duyệt CHỈ cho làm việc này với
+// cửa sổ riêng (như ứng dụng mở từ lối tắt "Việc cần làm"), không cho với tab thường.
+
+// Thu nhỏ: rộng 1/4 màn hình, cao hết màn hình, nép sát mép phải -> tự hiện tờ ghi chú việc gấp
+function shrinkToNote() {
+  // Nhớ cỡ và vị trí hiện tại để lát nữa phóng to về đúng như cũ
+  localStorage.setItem(WINDOW_KEY, JSON.stringify({
+    x: window.screenX, y: window.screenY, w: window.outerWidth, h: window.outerHeight,
+  }));
+  const width  = Math.max(360, Math.round(screen.availWidth / 4));   // 1/4 bề ngang, ít nhất 360px
+  const height = screen.availHeight;
+  const left   = (screen.availLeft || 0) + screen.availWidth - width;  // sát mép phải
+  const top    = screen.availTop || 0;
+  resizeWindow(left, top, width, height);
+}
+
+// Phóng to: về lại cỡ trước khi thu nhỏ. Không nhớ được (hoặc cỡ cũ quá nhỏ) thì phóng hết màn hình
+function restoreWindow() {
+  let saved = null;
+  try {
+    saved = JSON.parse(localStorage.getItem(WINDOW_KEY));
+  } catch (error) {
+    saved = null;
+  }
+  if (saved && saved.w >= 1000) {
+    resizeWindow(saved.x, saved.y, saved.w, saved.h);
+  } else {
+    resizeWindow(screen.availLeft || 0, screen.availTop || 0, screen.availWidth, screen.availHeight);
+  }
+}
+
+// Đổi cỡ rồi dời cửa sổ. Sau 0,4 giây kiểm tra: cỡ không đổi = trình duyệt không cho phép
+function resizeWindow(left, top, width, height) {
+  const before = window.outerWidth;
+  window.resizeTo(width, height);
+  window.moveTo(left, top);
+  setTimeout(function () {
+    if (window.outerWidth === before && before !== width) {
+      alert('Trình duyệt không cho trang tự đổi cỡ cửa sổ khi mở trong tab thường.\n' +
+            'Hãy mở bằng biểu tượng "Việc cần làm" trên Desktop (cửa sổ riêng) rồi bấm lại nút này.');
+    }
+  }, 400);
+}
+
 // Kiểm tra tất cả chuông trên trang: quá hạn mà chưa xong thì nháy đỏ
 // Hàm này chạy sau mỗi lần vẽ, và tự chạy lại mỗi 10 giây (xem BƯỚC 7)
 function updateBells() {
@@ -1843,6 +1891,10 @@ detailNote.addEventListener('input', function () {
   todo.note = detailNote.value;
   save();
 });
+
+// ----- Nút thu nhỏ (cạnh nút ⚙️) và nút phóng to (trên tờ ghi chú) -----
+miniBtn.addEventListener('click', shrinkToNote);
+noteMaxBtn.addEventListener('click', restoreWindow);
 
 // ----- Khung Cài đặt -----
 setupBtn.addEventListener('click', openSetup);

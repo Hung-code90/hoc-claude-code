@@ -765,7 +765,7 @@ input.deadline:focus {
 /* Nút mở Pomodoro: góc trên bên PHẢI khung chính (đối xứng nút Lịch) */
 .pomo-btn {
   left: auto;
-  right: 72px;                    /* nhường góc phải cho nút ⚙️ Cài đặt */
+  right: 107px;                   /* nhường góc phải cho nút thu nhỏ và nút ⚙️ Cài đặt */
 }
 .pomo-btn.running {               /* đồng hồ đang chạy: nút đổi màu cho dễ thấy */
   background: #d9534f;
@@ -1153,7 +1153,7 @@ input.deadline:focus {
   }
   .pomo-btn {
     left: auto;
-    right: 60px;
+    right: 99px;
   }
   .setup-btn {
     left: auto;
@@ -1264,4 +1264,42 @@ input.deadline:focus {
   font-size: 12px;
   color: #999;
   text-align: center;
+}
+
+/* ===== Nút thu nhỏ cửa sổ (giữa nút ⏱ Pomodoro và nút ⚙️) ===== */
+.mini-btn {
+  left: auto;
+  right: 67px;
+  height: 31px;                   /* cao bằng nút ⚙️ bên cạnh */
+  padding: 0 9px;
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ===== Nút phóng to trên tờ ghi chú ===== */
+.note-head {
+  gap: 10px;
+}
+.note-head h2 {
+  margin-right: auto;             /* đẩy giờ và nút phóng to sang phải */
+}
+.note-max-btn {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 8px;
+  background: #f4f6ff;
+  color: #3a4bc0;
+  border: 1px solid #dfe3fb;
+  transition: background 0.15s;
+}
+.note-max-btn:hover {
+  background: #e8ebff;
+}
+
+/* Cửa sổ vừa mà hơi chật (1000-1199px): nút thu nhỏ sát vào theo nút ⚙️.
+   Phải đặt SAU quy tắc .mini-btn ở trên thì mới đè được */
+@media (min-width: 1000px) and (max-width: 1199px) {
+  .mini-btn {
+    right: 59px;
+  }
 }
