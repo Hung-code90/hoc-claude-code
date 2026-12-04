@@ -41,11 +41,23 @@ function findCategory(value) {
 // Các tag đánh dấu, giống nhãn dán lên việc. Mỗi tag là một trường đúng/sai (true/false) của việc
 //   key   : tên trường lưu trong việc, ví dụ todo.myDay = true
 //   label : chữ hiện cho người xem
+//   name  : tên ngắn hiện trên ô lưới dưới lịch
+//   color : màu vòng tròn biểu tượng trên ô lưới
+//   icon  : hình vẽ <svg> trắng bên trong vòng tròn (chữ cố định do mình viết)
 const TAGS = [
-  { key: 'myDay',     label: '☀️ Ngày của tôi' },
-  { key: 'important', label: '⭐ Quan trọng' },
-  { key: 'planned',   label: '📅 Đã lên kế hoạch' },
+  { key: 'myDay',     label: '☀️ Ngày của tôi',     name: 'Ngày của tôi', color: '#3b7bbf',
+    icon: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>' },
+  { key: 'important', label: '⭐ Quan trọng',       name: 'Quan trọng',   color: '#f0a020',
+    icon: '<path fill="white" d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2l1.1-6.2L3 9.6l6.2-.9z"/>' },
+  { key: 'planned',   label: '📅 Đã lên kế hoạch',  name: 'Kế hoạch',     color: '#d9534f',
+    icon: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>' },
 ];
+// Ô "Tất cả" (bỏ lọc) đứng đầu lưới
+const TAG_ALL = { key: null, label: '📋 Tất cả việc', name: 'Tất cả', color: '#444',
+  icon: '<path d="M3 13h5l2 3h4l2-3h5"/><path d="M5 5h14l2 8v6H3v-6z"/>' };
+
+// Chuông báo quá hạn: cứ bấy nhiêu mili giây kêu "tít tít" một lần (2000 = 2 giây)
+const ALARM_INTERVAL = 2000;
 
 // Lấy số phút báo trước của một việc (theo loại). Loại thường thì 0 = tới hạn mới nháy
 function warnMinutesOf(todo) {
@@ -57,7 +69,7 @@ let todos = [];         // danh sách việc
 let filter = 'all';     // đang lọc kiểu nào: 'all' | 'active' | 'done'
 let tagFilter = null;   // đang lọc theo tag nào: null = không lọc, hoặc 'myDay' | 'important' | 'planned'
 let selectedDate = dateKey(Date.now());   // ngày đang xem, mở trang thì là hôm nay
-let moveSelection = [];   // id các việc đang được tích ở cột "Chuyển" (không lưu lại)
+let moveId = null;         // id của việc đang mở hộp "Chuyển sang ngày khác" (null = chưa mở)
 
 // Side panel Lịch: đang hiện tháng nào (tháng đếm từ 0: 0 = tháng 1, 11 = tháng 12)
 let calYear  = Number(selectedDate.slice(0, 4));
@@ -70,6 +82,8 @@ let fileTimer  = null;   // dùng để gộp nhiều lần lưu liên tiếp th
 // Đồng hồ Pomodoro (cột phải). Các tên đều bắt đầu bằng "pomo" để không trùng với phần việc cần làm
 let pomoMinutes = { work: 25, short: 5, long: 15 };   // số phút mỗi chế độ (đổi được trong ô cài đặt)
 const POMO_SESSIONS_BEFORE_LONG = 4;                   // làm xong 4 phiên thì được nghỉ dài
+// Tên chế độ hiện trên đồng hồ thu gọn của tờ ghi chú (giống chữ trên 3 nút chế độ)
+const POMO_MODE_LABELS = { work: '🍅 Làm việc', short: '☕ Nghỉ ngắn', long: '🚶 Nghỉ dài' };
 let pomoMode = 'work';                    // chế độ hiện tại: 'work' | 'short' | 'long'
 let pomoSecondsLeft = pomoMinutes.work * 60;
 let pomoTimerId = null;                   // mã của bộ đếm (null = đang dừng)
@@ -87,10 +101,9 @@ const input      = document.getElementById('new-todo');
 const listEl     = document.getElementById('todo-list');
 const headEl     = document.getElementById('list-head');
 const daySelect  = document.getElementById('day-select');
+const daySelectDisplay = document.getElementById('day-select-display');
 const saveBtn    = document.getElementById('save-btn');
 const saveLabel  = document.getElementById('save-label');
-const moveDate   = document.getElementById('move-date');
-const moveBtn    = document.getElementById('move-btn');
 const emptyEl    = document.getElementById('empty');
 const countEl    = document.getElementById('count');
 const clearBtn   = document.getElementById('clear-btn');
@@ -134,6 +147,25 @@ const URGENT_MINUTES = 60;   // còn dưới bấy nhiêu phút tới hạn thì
 const miniBtn    = document.getElementById('mini-btn');
 const noteMaxBtn = document.getElementById('note-max-btn');
 const WINDOW_KEY = 'windowBeforeMini';   // "ngăn kéo" nhớ vị trí và cỡ cửa sổ trước khi thu nhỏ
+
+// Các phần tử của hộp "Chuyển sang ngày khác" (bấm nút mũi tên ở cột Chuyển)
+const moveDialog = document.getElementById('move-dialog');
+const moveTaskEl = document.getElementById('move-task');
+const moveDate   = document.getElementById('move-date');
+const moveDeadline = document.getElementById('move-deadline');
+const moveWarnEl = document.getElementById('move-warn');
+const moveOkBtn  = document.getElementById('move-ok');
+const moveCancel = document.getElementById('move-cancel');
+const moveClose  = document.getElementById('move-close');
+
+// Các phần tử của đồng hồ Pomodoro thu gọn trên tờ ghi chú việc gấp
+const notePomoEl      = document.getElementById('note-pomo');
+const notePomoModeEl  = document.getElementById('note-pomo-mode');
+const notePomoTimeEl  = document.getElementById('note-pomo-time');
+const notePomoCountEl = document.getElementById('note-pomo-count');
+const notePomoStart   = document.getElementById('note-pomo-start');
+const notePomoReset   = document.getElementById('note-pomo-reset');
+const notePomoMsgEl   = document.getElementById('note-pomo-message');
 
 // Các phần tử của panel đồng hồ Pomodoro
 const pomoBtn        = document.getElementById('pomo-btn');
@@ -253,7 +285,7 @@ function parseDataText(text) {
   return { todos: list, categories: cats };
 }
 
-// Hiện dòng trạng thái file trong panel
+// Hiện dòng trạng thái file trong khung Cài đặt
 function setFileStatus(message) {
   fileStatus.textContent = message;
 }
@@ -362,6 +394,7 @@ async function initDefaultFile() {
     pendingHandle = handle;
     showDefaultButton('Mở file mặc định "' + handle.name + '"');
     setFileStatus('🔒 Trình duyệt cần bạn cho phép. Bấm nút phía trên để mở file mặc định.');
+    openSetup();   // mục File dữ liệu nằm trong khung Cài đặt: mở ra để bạn thấy nút cho phép
   }
 }
 
@@ -576,6 +609,22 @@ function countDone(list) {
 }
 
 // Vẽ lại ô sổ xuống chọn ngày. Mỗi ngày ghi kèm số việc xong / chưa xong
+// Tạo dấu tròn trạng thái (giống ảnh mẫu):
+//   'done' = tròn xanh lá có dấu tích trắng,  'left' = tròn đỏ có dấu X trắng
+// size = cỡ dấu tính bằng điểm ảnh. Hình vẽ bằng <svg> (chữ cố định do mình viết)
+function createStatusIcon(kind, size) {
+  const icon = document.createElement('span');
+  icon.className = 'status-icon';
+  const color = kind === 'done' ? '#3a9d6b' : '#d9534f';
+  const mark  = kind === 'done'
+    ? '<path d="m6.5 12.5 3.5 3.5 7.5-8"/>'      // dấu tích
+    : '<path d="M8 8l8 8M16 8l-8 8"/>';          // dấu X
+  icon.innerHTML = '<svg viewBox="0 0 24 24" width="' + size + '" height="' + size + '" aria-hidden="true">' +
+    '<circle cx="12" cy="12" r="12" fill="' + color + '"/>' +
+    '<g fill="none" stroke="white" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">' + mark + '</g></svg>';
+  return icon;
+}
+
 function renderDayPicker() {
   const today = dateKey(Date.now());
 
@@ -595,14 +644,24 @@ function renderDayPicker() {
     const c = countDone(todosOfDate(key));
     const option = document.createElement('option');
     option.value = key;
+    // Chữ trong danh sách sổ xuống (thẻ <option> không vẽ được dấu tròn nên chỉ có chữ)
     option.textContent = (key === today ? 'Hôm nay, ' : '') + formatDate(key) +
-                         ' — ✅ ' + c.done + ' xong, ❌ ' + c.left + ' chưa xong';
+                         ' — ' + c.done + ' xong, ' + c.left + ' chưa xong';
     if (c.left > 0) {
       option.style.color = '#d9534f';   // ngày còn việc chưa xong thì chữ màu đỏ
     }
     daySelect.append(option);
   });
   daySelect.value = selectedDate;   // chọn sẵn ngày đang xem
+
+  // Lớp hiển thị đè lên ô chọn: "Hôm nay, 04/12/2026 — (xanh) 1 xong, (đỏ) 0 chưa xong"
+  const c = countDone(todosOfDate(selectedDate));
+  daySelectDisplay.innerHTML = '';
+  daySelectDisplay.append(
+    (selectedDate === today ? 'Hôm nay, ' : '') + formatDate(selectedDate) + ' — ',
+    createStatusIcon('done', 16), ' ' + c.done + ' xong, ',
+    createStatusIcon('left', 16), ' ' + c.left + ' chưa xong'
+  );
 }
 
 // ----- Các hàm về GIỜ -----
@@ -677,6 +736,13 @@ function createBell(todo) {
   bell.dataset.deadline = deadlineTime(todo) || '';
   bell.dataset.done = todo.done;
   bell.dataset.warn = warnMinutesOf(todo);   // số phút báo trước (Gặp khách hàng = 30)
+  bell.dataset.id = todo.id;                 // để biết chuông này của việc nào
+  // Chuông đang kêu "tít tít": bấm vào thì tắt tiếng (không mở khung chi tiết)
+  bell.addEventListener('click', function (event) {
+    if (!bell.classList.contains('ringing')) return;   // chuông không kêu: bấm như bấm tên việc
+    event.stopPropagation();
+    muteAlarm(todo.id);
+  });
   return bell;
 }
 
@@ -997,8 +1063,20 @@ function renderNote() {
     title.textContent = todo.text;
     const info = document.createElement('span');
     info.className = 'note-info';
-    info.textContent = '🔔 ' + todo.deadline + ' · ' +
-      (late ? 'quá hạn ' + formatMinutes(-minutesLeft) : 'còn ' + formatMinutes(minutesLeft));
+    const ringing = isAlarmRinging(todo, now);
+    const icon = (late && todo.alarmMuted) ? '🔕 ' : '🔔 ';
+    info.textContent = icon + todo.deadline + ' · ' +
+      (late ? 'quá hạn ' + formatMinutes(-minutesLeft) : 'còn ' + formatMinutes(minutesLeft)) +
+      (ringing ? ' 🔊' : '');
+    if (ringing) {
+      // Đang kêu: bấm vào nhãn đỏ thì tắt tiếng (không mở khung chi tiết)
+      info.classList.add('ringing');
+      info.title = 'Bấm để tắt tiếng';
+      info.addEventListener('click', function (event) {
+        event.stopPropagation();
+        muteAlarm(todo.id);
+      });
+    }
     body.append(title, info);
 
     li.append(checkbox, body);
@@ -1063,7 +1141,7 @@ function updateBells() {
     const deadline = Number(bell.dataset.deadline);   // '' -> 0 nghĩa là chưa đặt hạn
     const done = bell.dataset.done === 'true';
     const warnMs = Number(bell.dataset.warn || 0) * 60 * 1000;   // đổi phút ra mili giây
-    bell.classList.remove('waiting', 'overdue');      // xóa trạng thái cũ
+    bell.classList.remove('waiting', 'overdue', 'ringing');      // xóa trạng thái cũ
     bell.title = '';
     bell.textContent = '🔔';
 
@@ -1072,8 +1150,18 @@ function updateBells() {
     bell.textContent = '🔔 ' + formatClock(deadline);   // hiện kèm giờ hạn, ví dụ "🔔 16:00"
 
     if (now > deadline) {
-      bell.classList.add('overdue');   // đã quá giờ: nháy đỏ
-      bell.title = 'Quá hạn rồi! Làm ngay nhé';
+      bell.classList.add('overdue');   // đã quá giờ: nháy đỏ (nháy mãi, kể cả khi đã tắt tiếng)
+      const todo = todos.find(function (t) { return t.id === Number(bell.dataset.id); });
+      if (todo && isAlarmRinging(todo, now)) {
+        bell.classList.add('ringing');                  // đang kêu: bấm được để tắt
+        bell.textContent = '🔔 ' + formatClock(deadline) + ' 🔊';
+        bell.title = 'Quá hạn rồi! Đang kêu tít tít. Bấm vào chuông để tắt tiếng';
+      } else if (todo && todo.alarmMuted) {
+        bell.textContent = '🔕 ' + formatClock(deadline);   // đã tắt tiếng nhưng vẫn nháy
+        bell.title = 'Quá hạn rồi! (đã tắt tiếng)';
+      } else {
+        bell.title = 'Quá hạn rồi! Làm ngay nhé';
+      }
     } else if (warnMs > 0 && now > deadline - warnMs) {
       bell.classList.add('overdue');   // Gặp khách hàng: còn dưới 30 phút cũng nháy đỏ
       bell.title = 'Còn dưới ' + (warnMs / 60000) + ' phút là tới hạn lúc ' + formatClock(deadline) + '! Chuẩn bị đi nhé';
@@ -1084,13 +1172,64 @@ function updateBells() {
   });
 }
 
+// ----- CHUÔNG BÁO ĐỘNG KHI QUÁ HẠN (tiếng "tít tít") -----
+// Việc HÔM NAY, chưa xong, đã quá hạn và chưa bị tắt tiếng thì kêu.
+// Bấm vào chuông (hoặc nhãn đỏ trên tờ ghi chú) thì todo.alarmMuted = true:
+// tắt tiếng hẳn, không kêu lại nữa, nhưng chuông VẪN NHÁY ĐỎ.
+// Đổi hạn hoặc chuyển việc sang ngày mới thì bật tiếng lại cho hạn mới.
+
+let alarmAudio = null;   // "bộ phát âm thanh" dùng chung (Web Audio có sẵn, không cần tệp âm thanh)
+
+// Việc này có đang phải kêu không?
+function isAlarmRinging(todo, now) {
+  const deadline = deadlineTime(todo);
+  return !todo.done && !todo.alarmMuted && Boolean(deadline) &&
+    now > deadline && getDate(todo) === dateKey(now);
+}
+
+// Trình duyệt chỉ cho phát tiếng SAU KHI bạn đã bấm vào trang ít nhất 1 lần.
+// Nên lần bấm đầu tiên vào trang sẽ "mở khóa" bộ phát âm thanh
+function unlockAlarmAudio() {
+  if (alarmAudio === null) alarmAudio = new AudioContext();
+  if (alarmAudio.state === 'suspended') alarmAudio.resume();
+}
+
+// Kêu "tít tít": 2 tiếng bíp ngắn liền nhau
+function alarmBeep() {
+  if (alarmAudio === null || alarmAudio.state !== 'running') return;   // chưa mở khóa thì thôi
+  [0, 0.2].forEach(function (startAt) {
+    const sound = alarmAudio.createOscillator();
+    sound.frequency.value = 1200;                        // cao hơn tiếng Pomodoro cho dễ phân biệt
+    sound.connect(alarmAudio.destination);
+    sound.start(alarmAudio.currentTime + startAt);
+    sound.stop(alarmAudio.currentTime + startAt + 0.12); // mỗi tiếng dài 0,12 giây
+  });
+}
+
+// Chạy mỗi ALARM_INTERVAL: còn việc nào phải kêu thì kêu
+function checkAlarm() {
+  const now = Date.now();
+  const ringing = todos.some(function (todo) { return isAlarmRinging(todo, now); });
+  if (ringing) alarmBeep();
+}
+
+// Tắt tiếng chuông của 1 việc (lưu lại, mở lại trang cũng không kêu nữa)
+function muteAlarm(id) {
+  const todo = todos.find(function (t) { return t.id === id; });
+  if (!todo) return;
+  todo.alarmMuted = true;
+  save();
+  updateBells();   // chỉ cập nhật chuông, không vẽ lại cả danh sách
+  renderNote();
+}
+
 // ----- SIDE PANEL "LỊCH CÁC NGÀY" -----
 
 // Giao diện có 3 cỡ, tùy độ rộng cửa sổ (các con số phải giống @media trong style.css):
 //   1. Từ 1360px : 3 cột  Lịch | Việc cần làm | Pomodoro
-//   2. 1000-1359px: Lịch dính liền khung việc, Pomodoro trượt ra bên phải (gọi là "ngăn kéo")
+//   2. 1000-1359px: Lịch dính liền khung việc, Pomodoro là cột hẹp hơn đứng cạnh (không đè lên khung việc)
 //   3. Dưới 1000px: chỉ hiện tờ GHI CHÚ các việc gấp sắp tới hạn (xem phần GHI CHÚ VIỆC GẤP)
-// Hàm này cho biết Pomodoro có đang là ngăn kéo không
+// Hàm này cho biết cửa sổ có đang ở cỡ vừa không (dưới 1360px)
 function isDrawerMode() {
   return window.matchMedia('(max-width: 1359px)').matches;
 }
@@ -1123,37 +1262,51 @@ function renderPanel() {
   renderDayList();
 }
 
-// Vẽ danh sách tag dưới lịch:  ☀️ Ngày của tôi ........ 2
-// Số bên phải = số việc có tag đó trong ngày đang xem. Bấm vào thì chỉ xem các việc có tag đó
+// Vẽ các tag dưới lịch thành 4 ô xếp lưới 2 cột:
+//   [ (biểu tượng)        2 ]
+//   [ Ngày của tôi          ]
+// Số góc phải = số việc có tag đó trong ngày đang xem. Bấm vào thì chỉ xem các việc có tag đó
 function renderTagList() {
   const dayTodos = todosOfDate(selectedDate);
   tagListEl.innerHTML = '';
 
-  // Dòng đầu "Tất cả việc" để bỏ lọc, rồi tới từng tag
-  const rows = [{ key: null, label: '📋 Tất cả việc' }].concat(TAGS);
-  rows.forEach(function (tag) {
+  // Ô đầu "Tất cả" để bỏ lọc, rồi tới từng tag
+  const tiles = [TAG_ALL].concat(TAGS);
+  tiles.forEach(function (tag) {
     const count = tag.key === null
       ? dayTodos.length
       : dayTodos.filter(function (todo) { return todo[tag.key]; }).length;
 
-    const row = document.createElement('button');
-    row.className = 'tag-row';
-    if (tagFilter === tag.key) row.classList.add('selected');   // tag đang chọn: tô đậm
+    const tile = document.createElement('button');
+    tile.className = 'tag-tile';
+    if (tagFilter === tag.key) tile.classList.add('selected');   // tag đang chọn: viền tím xanh
 
-    const name = document.createElement('span');
-    name.textContent = tag.label;
+    // Hàng trên: vòng tròn biểu tượng (trái) và con số (phải)
+    const top = document.createElement('span');
+    top.className = 'tag-tile-top';
+    const icon = document.createElement('span');
+    icon.className = 'tag-icon';
+    icon.style.background = tag.color;
+    icon.innerHTML = '<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="white" ' +
+      'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + tag.icon + '</svg>';
     const num = document.createElement('span');
     num.className = 'tag-count';
     num.textContent = count;
-    row.append(name, num);
+    top.append(icon, num);
 
-    row.title = tag.key === null
+    // Hàng dưới: tên tag
+    const name = document.createElement('span');
+    name.className = 'tag-name';
+    name.textContent = tag.name;
+    tile.append(top, name);
+
+    tile.title = tag.key === null
       ? 'Xem tất cả việc của ngày ' + formatDate(selectedDate)
-      : 'Chỉ xem các việc có tag này. Khi đang chọn tag, việc mới thêm sẽ tự có tag này';
-    row.addEventListener('click', function () {
+      : tag.label + ': chỉ xem các việc có tag này. Khi đang chọn tag, việc mới thêm sẽ tự có tag này';
+    tile.addEventListener('click', function () {
       selectTag(tag.key);
     });
-    tagListEl.append(row);
+    tagListEl.append(tile);
   });
 }
 
@@ -1273,10 +1426,10 @@ function createDayItem(key) {
   counts.className = 'day-counts';
   const doneEl = document.createElement('span');
   doneEl.className = 'count-done';
-  doneEl.textContent = '✅ ' + c.done;
+  doneEl.append(createStatusIcon('done', 15), ' ' + c.done);
   const leftEl = document.createElement('span');
   leftEl.className = 'count-left';
-  leftEl.textContent = '❌ ' + c.left;
+  leftEl.append(createStatusIcon('left', 15), ' ' + c.left);
   counts.append(doneEl, ' ', leftEl);
 
   // Tên vài việc đầu tiên, việc đã xong thì gạch ngang
@@ -1284,7 +1437,11 @@ function createDayItem(key) {
   tasks.className = 'day-tasks';
   list.slice(0, 3).forEach(function (todo) {
     const line = document.createElement('div');
-    line.textContent = (todo.done ? '✓ ' : '○ ') + todo.text;
+    if (todo.done) {
+      line.append(createStatusIcon('done', 11), ' ' + todo.text);   // việc xong: dấu tròn xanh nhỏ
+    } else {
+      line.textContent = '○ ' + todo.text;
+    }
     if (todo.done) line.className = 'task-done';
     tasks.append(line);
   });
@@ -1339,6 +1496,14 @@ function pomoRender() {
   pomoBtn.textContent = running ? '⏱ ' + text : '⏱ Pomodoro';
   pomoBtn.classList.toggle('running', running);
   document.title = running ? text + ' - Việc cần làm' : 'Việc cần làm';
+
+  // Đồng hồ thu gọn trên tờ ghi chú việc gấp: cùng số giờ, cùng màu chế độ
+  notePomoTimeEl.textContent = text;
+  notePomoModeEl.textContent = POMO_MODE_LABELS[pomoMode];
+  notePomoCountEl.textContent = 'Đã xong: ' + pomoCompleted + ' 🍅';
+  notePomoStart.textContent = running ? 'Tạm dừng' : 'Bắt đầu';
+  notePomoEl.classList.remove('work', 'short', 'long');
+  notePomoEl.classList.add(pomoMode);
 }
 
 // Chạy mỗi 1 giây khi đồng hồ đang chạy
@@ -1375,12 +1540,16 @@ function pomoSetMode(mode) {
 }
 
 // Hiện / ẩn dòng thông báo
+// Thông báo hiện ở CẢ panel lớn và đồng hồ thu gọn trên tờ ghi chú
 function pomoShowMessage(text) {
   pomoMessageEl.textContent = text;
   pomoMessageEl.hidden = false;
+  notePomoMsgEl.textContent = text;
+  notePomoMsgEl.hidden = false;
 }
 function pomoHideMessage() {
   pomoMessageEl.hidden = true;
+  notePomoMsgEl.hidden = true;
 }
 
 // Khi hết giờ
@@ -1528,7 +1697,7 @@ function render() {
     category.disabled = todo.done;
     deadline.disabled = todo.done;
 
-    // Ô tích chọn để chuyển ngày (chỉ việc chưa xong mới có)
+    // Nút mũi tên để chuyển việc sang ngày khác (chỉ việc chưa xong mới có)
     const moveCell = createMoveCell(todo);
 
     // Lắp 8 phần vào dòng, rồi lắp dòng vào danh sách
@@ -1556,20 +1725,6 @@ function render() {
 
   // Bật hoặc tắt chuông nháy đỏ cho các việc vừa vẽ
   updateBells();
-
-  // Hàng "Chuyển việc chưa xong": mỗi khi đổi ngày đang xem,
-  // ô ngày đích tự điền sẵn ngày hôm sau (bạn vẫn đổi được sang ngày khác)
-  if (moveDate.dataset.forDate !== selectedDate) {
-    moveDate.value = nextDay(selectedDate);
-    moveDate.dataset.forDate = selectedDate;   // ghi nhớ đã điền cho ngày nào
-  }
-
-  // Chỉ giữ lại những việc được chọn mà vẫn thuộc ngày này và chưa xong
-  // (đổi ngày đang xem, hoặc việc vừa được tích xong, thì tự bỏ chọn)
-  moveSelection = moveSelection.filter(function (id) {
-    return dayTodos.some(function (todo) { return todo.id === id && !todo.done; });
-  });
-  updateMoveButton();
 
   // Tô đậm nút lọc đang chọn
   filterBtns.forEach(function (btn) {
@@ -1631,33 +1786,25 @@ function completeTodo(id, checkbox) {
   render();
 }
 
-// Tạo ô của cột "Chuyển". Việc chưa xong: có ô tích màu tím xanh để chọn chuyển ngày
+// Tạo ô của cột "Chuyển". Việc chưa xong: có nút MŨI TÊN, bấm vào thì hiện hộp chọn ngày
 // Việc đã xong: để trống (vẫn giữ chỗ cho các cột thẳng hàng)
 function createMoveCell(todo) {
   const cell = document.createElement('span');
   cell.className = 'move-col';
   if (todo.done) return cell;
 
-  const check = document.createElement('input');
-  check.type = 'checkbox';
-  check.className = 'move-check';
-  check.title = 'Chọn để chuyển việc này sang ngày khác';
-  check.checked = moveSelection.includes(todo.id);
-  check.addEventListener('change', function () {
-    if (check.checked) {
-      moveSelection.push(todo.id);   // thêm vào danh sách chọn
-    } else {
-      moveSelection = moveSelection.filter(function (id) { return id !== todo.id; });   // bỏ ra
-    }
-    updateMoveButton();
+  const btn = document.createElement('button');
+  btn.className = 'move-arrow';
+  btn.title = 'Chuyển việc này sang ngày khác';
+  // Hình mũi tên vẽ bằng <svg> (chữ cố định do mình viết, không phải chữ người dùng nhập)
+  btn.innerHTML = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
+    'stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></svg>';
+  btn.addEventListener('click', function () {
+    openMoveDialog(todo.id);
   });
-  cell.append(check);
+  cell.append(btn);
   return cell;
-}
-
-// Nút ➡️ Chuyển chỉ bấm được khi có ít nhất 1 việc được chọn
-function updateMoveButton() {
-  moveBtn.disabled = moveSelection.length === 0;
 }
 
 // Đổi loại nhiệm vụ của một việc
@@ -1677,42 +1824,46 @@ function setDeadline(id, value) {
   const todo = todos.find(function (t) { return t.id === id; });
   if (todo.done) return todo;   // việc đã xong thì không cho đổi
   todo.deadline = value || null;
+  todo.alarmMuted = false;   // hạn mới: quá hạn mới thì lại kêu
   save();
   return todo;
 }
 
-// Chuyển các việc ĐÃ CHỌN ở cột "Chuyển" sang ngày trong ô moveDate
-// Việc không chọn và việc đã xong thì ở lại. Giờ bắt đầu, loại, hạn chót giữ nguyên
-function moveSelected() {
-  const target = moveDate.value;   // ví dụ '2026-12-03'
+// Mở hộp "Chuyển sang ngày khác" cho 1 việc. Ô ngày điền sẵn ngày hôm sau
+function openMoveDialog(id) {
+  const todo = todos.find(function (t) { return t.id === id; });
+  if (!todo || todo.done) return;   // việc đã xong thì không chuyển
+  moveId = id;
+  moveTaskEl.textContent = todo.text;              // tên việc (chữ người dùng nhập -> textContent)
+  moveDate.value = nextDay(todo.date || selectedDate);
+  moveDeadline.value = todo.deadline || '';        // điền sẵn hạn cũ, sửa được
+  moveWarnEl.hidden = true;
+  moveDialog.showModal();
+}
 
-  // Chưa chọn ngày, hoặc chọn đúng ngày đang xem thì không làm gì
-  if (!target || target === selectedDate) {
-    flashButton(moveBtn, '⚠️ Chọn ngày khác', '➡️ Chuyển');
+// Bấm OK: chuyển việc sang ngày trong ô moveDate. Giờ bắt đầu, loại, hạn chót giữ nguyên
+function confirmMove() {
+  const todo = todos.find(function (t) { return t.id === moveId; });
+  if (!todo) {
+    moveDialog.close();
+    return;
+  }
+  const target = moveDate.value;   // ví dụ '2026-12-05'
+
+  // Chưa chọn ngày, hoặc chọn đúng ngày cũ thì nhắc, không đóng hộp
+  if (!target || target === (todo.date || selectedDate)) {
+    moveWarnEl.textContent = '⚠️ Hãy chọn một ngày khác với ngày hiện tại của việc.';
+    moveWarnEl.hidden = false;
     return;
   }
 
-  let moved = 0;   // đếm số việc đã chuyển
-  todos.forEach(function (todo) {
-    if (moveSelection.includes(todo.id) && !todo.done) {
-      todo.date = target;   // đổi ngày của việc
-      moved = moved + 1;
-    }
-  });
-  moveSelection = [];   // chuyển xong thì bỏ chọn hết
+  todo.date = target;   // đổi ngày của việc
+  todo.deadline = moveDeadline.value || null;   // hạn mới ở ngày mới (trống = không đặt hạn)
+  todo.alarmMuted = false;                      // ngày mới, hạn mới: chuông bật tiếng lại
   save();
-
-  selectedDate = target;   // chuyển sang xem ngày mới để thấy ngay các việc vừa chuyển
+  moveDialog.close();
+  selectedDate = target;   // chuyển sang xem ngày mới để thấy ngay việc vừa chuyển
   render();
-  flashButton(moveBtn, '✅ Đã chuyển ' + moved + ' việc', '➡️ Chuyển');
-}
-
-// Đổi chữ trên nút trong 2 giây để báo kết quả, rồi trả lại chữ cũ
-function flashButton(button, message, original) {
-  button.textContent = message;
-  setTimeout(function () {
-    button.textContent = original;
-  }, 2000);
 }
 
 // Xóa một việc: giữ lại tất cả các việc có id KHÁC id cần xóa
@@ -1761,8 +1912,21 @@ daySelect.addEventListener('change', function () {
   render();
 });
 
-// Nút Chuyển: đưa các việc đã chọn sang ngày trong ô ngày
-moveBtn.addEventListener('click', moveSelected);
+// Hộp "Chuyển sang ngày khác": OK thì chuyển, Hủy / ✕ thì đóng
+moveOkBtn.addEventListener('click', confirmMove);
+moveCancel.addEventListener('click', function () {
+  moveDialog.close();
+});
+moveClose.addEventListener('click', function () {
+  moveDialog.close();
+});
+// Đang ở ô ngày mà nhấn Enter cũng như bấm OK
+moveDate.addEventListener('keydown', function (event) {
+  if (event.key === 'Enter') confirmMove();
+});
+moveDeadline.addEventListener('keydown', function (event) {
+  if (event.key === 'Enter') confirmMove();
+});
 
 // Nút Lưu: cất ngay vào trình duyệt và báo "Đã lưu" trong 1,5 giây
 // (Mỗi thao tác cũng đã tự lưu, nút này để bạn chắc chắn và thấy được)
@@ -1794,7 +1958,7 @@ tagFilterClear.addEventListener('click', function () {
 
 // Nhấn phím Esc thì đóng cả 2 panel (đồng hồ vẫn chạy)
 document.addEventListener('keydown', function (event) {
-  if (detailDialog.open || setupDialog.open) return;   // đang mở hộp thoại thì Esc chỉ đóng hộp thoại đó
+  if (detailDialog.open || setupDialog.open || moveDialog.open) return;   // đang mở hộp thoại thì Esc chỉ đóng hộp thoại đó
   if (event.key === 'Escape') {
     closePanel();
     closePomo();
@@ -1858,6 +2022,14 @@ pomoModeBtns.forEach(function (btn) {
 });
 
 pomoSaveBtn.addEventListener('click', pomoSaveSettings);
+
+// 2 nút của đồng hồ thu gọn trên tờ ghi chú: làm y như 2 nút của panel lớn
+notePomoStart.addEventListener('click', function () {
+  pomoStartBtn.click();
+});
+notePomoReset.addEventListener('click', function () {
+  pomoResetBtn.click();
+});
 
 // ----- Khung chi tiết công việc -----
 detailClose.addEventListener('click', function () {
@@ -1934,3 +2106,9 @@ initDefaultFile();
 // mà không cần tải lại trang
 setInterval(updateBells, 10000);
 setInterval(renderNote, 10000);   // tờ ghi chú cũng tự cập nhật số phút còn lại
+
+// Chuông báo động quá hạn: cứ 2 giây kiểm tra, có việc quá hạn chưa tắt tiếng thì kêu "tít tít".
+// Lần bấm đầu tiên vào trang sẽ mở khóa âm thanh (trình duyệt bắt buộc như vậy)
+document.addEventListener('pointerdown', unlockAlarmAudio);
+document.addEventListener('keydown', unlockAlarmAudio);
+setInterval(checkAlarm, ALARM_INTERVAL);
