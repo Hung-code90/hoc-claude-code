@@ -14,20 +14,29 @@
 // ================================================
 const STORAGE_KEY = 'todos';   // tên "ngăn kéo" để cất dữ liệu trong trình duyệt
 
-// Các loại nhiệm vụ trong ô sổ xuống
-//   value    : tên ngắn để máy lưu (không dấu, không đổi)
-//   label    : chữ hiện cho người xem (muốn đổi chữ hay thêm loại thì sửa ở đây)
-//   priority : mức ưu tiên, SỐ NHỎ HƠN = QUAN TRỌNG HƠN = XẾP LÊN TRÊN
-//   warnBefore: (không bắt buộc) số phút TRƯỚC hạn chót thì chuông bắt đầu nháy đỏ
-const CATEGORIES = [
-  { value: 'study',    label: '📚 Học tập',          priority: 2 },
-  { value: 'work',     label: '💼 Công việc',        priority: 1 },
-  { value: 'customer', label: '🤝 Gặp khách hàng',   priority: 1.5, warnBefore: 30 },
-  { value: 'home',     label: '🏠 Việc nhà',         priority: 3 },
-  { value: 'health',   label: '💪 Sức khỏe',         priority: 4 },
-  { value: 'other',    label: '📌 Khác',             priority: 5 },
+const CATEGORIES_KEY = 'categories';   // "ngăn kéo" cất danh sách loại nhiệm vụ
+
+// Các loại nhiệm vụ có sẵn lúc đầu. Bạn thêm / sửa / xếp lại được trong mục ⚙️ Cài đặt
+//   value     : tên ngắn để máy lưu (không đổi)
+//   label     : chữ hiện cho người xem
+//   warnBefore: số phút TRƯỚC hạn chót thì chuông bắt đầu nháy đỏ (0 = tới hạn mới nháy)
+// THỨ TỰ trong danh sách chính là thứ tự ưu tiên: loại đứng TRÊN được xếp lên TRÊN
+const DEFAULT_CATEGORIES = [
+  { value: 'work',     label: '💼 Công việc',      warnBefore: 0 },
+  { value: 'customer', label: '🤝 Gặp khách hàng', warnBefore: 30 },
+  { value: 'study',    label: '📚 Học tập',        warnBefore: 0 },
+  { value: 'home',     label: '🏠 Việc nhà',       warnBefore: 0 },
+  { value: 'health',   label: '💪 Sức khỏe',       warnBefore: 0 },
+  { value: 'other',    label: '📌 Khác',           warnBefore: 0 },
 ];
-const DEFAULT_CATEGORY = 'other';   // việc mới thêm sẽ mang loại này
+const DEFAULT_CATEGORY = 'other';   // việc mới thêm sẽ mang loại này (loại này không xóa được)
+// Danh sách loại đang dùng. Chép từng loại ra bản mới để sửa không ảnh hưởng danh sách gốc
+let categories = DEFAULT_CATEGORIES.map(function (c) { return Object.assign({}, c); });
+
+// Tìm loại theo tên ngắn. Không thấy thì trả về undefined
+function findCategory(value) {
+  return categories.find(function (c) { return c.value === value; });
+}
 
 // Các tag đánh dấu, giống nhãn dán lên việc. Mỗi tag là một trường đúng/sai (true/false) của việc
 //   key   : tên trường lưu trong việc, ví dụ todo.myDay = true
@@ -40,13 +49,13 @@ const TAGS = [
 
 // Lấy số phút báo trước của một việc (theo loại). Loại thường thì 0 = tới hạn mới nháy
 function warnMinutesOf(todo) {
-  const value = todo.category || DEFAULT_CATEGORY;
-  const cat = CATEGORIES.find(function (c) { return c.value === value; });
+  const cat = findCategory(todo.category || DEFAULT_CATEGORY);
   return (cat && cat.warnBefore) || 0;
 }
 
 let todos = [];         // danh sách việc
 let filter = 'all';     // đang lọc kiểu nào: 'all' | 'active' | 'done'
+let tagFilter = null;   // đang lọc theo tag nào: null = không lọc, hoặc 'myDay' | 'important' | 'planned'
 let selectedDate = dateKey(Date.now());   // ngày đang xem, mở trang thì là hôm nay
 let moveSelection = [];   // id các việc đang được tích ở cột "Chuyển" (không lưu lại)
 
@@ -79,6 +88,7 @@ const listEl     = document.getElementById('todo-list');
 const headEl     = document.getElementById('list-head');
 const daySelect  = document.getElementById('day-select');
 const saveBtn    = document.getElementById('save-btn');
+const saveLabel  = document.getElementById('save-label');
 const moveDate   = document.getElementById('move-date');
 const moveBtn    = document.getElementById('move-btn');
 const emptyEl    = document.getElementById('empty');
@@ -99,6 +109,20 @@ const fileSaveBtn = document.getElementById('file-save-btn');
 const fileOpenBtn = document.getElementById('file-open-btn');
 const fileStatus  = document.getElementById('file-status');
 const fileInput   = document.getElementById('file-input');
+const fileDefaultBtn   = document.getElementById('file-default-btn');
+const fileDefaultLabel = document.getElementById('file-default-label');
+const tagListEl        = document.getElementById('tag-list');
+const tagFilterNote    = document.getElementById('tag-filter-note');
+const tagFilterText    = document.getElementById('tag-filter-text');
+const tagFilterClear   = document.getElementById('tag-filter-clear');
+
+// Khung Cài đặt
+const setupBtn    = document.getElementById('setup-btn');
+const setupDialog = document.getElementById('setup-dialog');
+const setupClose  = document.getElementById('setup-close');
+const catListEl   = document.getElementById('cat-list');
+const catForm     = document.getElementById('cat-form');
+const catName     = document.getElementById('cat-name');
 
 // Các phần tử của panel đồng hồ Pomodoro
 const pomoBtn        = document.getElementById('pomo-btn');
@@ -134,41 +158,70 @@ let detailId = null;   // id của việc đang mở trong khung chi tiết (nul
 function save() {
   // JSON.stringify: đổi mảng thành chữ. Ví dụ: [{...}] -> '[{...}]'
   localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
-  scheduleFileWrite();   // nếu đã nối với file dữ liệu thì ghi luôn ra file
+  scheduleFileWrite();   // nếu đã nối với file mặc định thì ghi luôn ra file
 }
 
-// Lấy mảng todos ra khi mở trang
+// Cất danh sách loại nhiệm vụ (sau khi sửa trong mục Cài đặt)
+function saveCategories() {
+  localStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories));
+  scheduleFileWrite();
+}
+
+// Lấy mảng todos và danh sách loại ra khi mở trang
 function load() {
   const saved = localStorage.getItem(STORAGE_KEY);
   if (saved) {
     // JSON.parse: đổi chữ ngược lại thành mảng
     todos = JSON.parse(saved);
   }
+  const savedCats = localStorage.getItem(CATEGORIES_KEY);
+  if (savedCats && isValidCategories(JSON.parse(savedCats))) {
+    categories = JSON.parse(savedCats);
+  }
 }
 
-// ----- FILE DỮ LIỆU (todo-data.json) -----
+// Kiểm tra một danh sách loại có dùng được không: phải là mảng, mỗi loại có value và label,
+// và phải còn loại mặc định "Khác"
+function isValidCategories(list) {
+  return Array.isArray(list) && list.length > 0 &&
+    list.every(function (c) { return c && typeof c.value === 'string' && typeof c.label === 'string'; }) &&
+    list.some(function (c) { return c.value === DEFAULT_CATEGORY; });
+}
+
+// ----- FILE DỮ LIỆU -----
 // localStorage nằm trong trình duyệt, đổi trình duyệt hoặc xóa dữ liệu là mất.
 // File .json nằm trên ổ đĩa của bạn, nên lần sau mở lại vẫn còn lịch cũ và lịch tương lai.
-// Trình duyệt Chrome / Edge cho phép trang "nối" với 1 file và tự ghi vào đó.
-// Trình duyệt khác thì dùng cách tải file về và chọn file lên.
+//
+// Có 2 kiểu file:
+//   1. FILE MẶC ĐỊNH: chọn 1 lần. Mọi thay đổi TỰ LƯU liên tục vào file này,
+//      và mỗi lần mở trang thì đọc file này TRƯỚC TIÊN.
+//   2. BẢN RIÊNG: bấm "Lưu bản riêng" để chụp lại dữ liệu lúc này ra một file khác,
+//      bấm "Mở bản riêng" để mở lại một bản đã lưu.
+//
+// Chỉ Chrome / Edge cho phép trang tự ghi vào file. Trình duyệt khác thì
+// dữ liệu tự lưu trong trình duyệt, và "Lưu bản riêng" sẽ tải file về.
 
 // Trình duyệt này có hỗ trợ cách nối file không?
 function canUseFilePicker() {
   return 'showSaveFilePicker' in window && 'showOpenFilePicker' in window;
 }
 
+const FILE_TYPES = [{ description: 'Dữ liệu Việc cần làm', accept: { 'application/json': ['.json'] } }];
+
 // Tạo nội dung file: chữ JSON, thụt dòng 2 dấu cách cho dễ đọc
 function buildDataText() {
   const data = {
     app: 'viec-can-lam',                 // tên ứng dụng, để nhận ra đúng file
-    version: 1,                          // phiên bản cấu trúc file
+    version: 2,                          // phiên bản cấu trúc file (2 = có thêm danh sách loại)
     savedAt: new Date().toISOString(),   // lúc lưu
+    categories: categories,              // các loại nhiệm vụ và thứ tự ưu tiên
     todos: todos,                        // toàn bộ việc của mọi ngày
   };
   return JSON.stringify(data, null, 2);
 }
 
-// Đọc chữ trong file, kiểm tra đúng là dữ liệu Việc cần làm. Trả về mảng việc, hoặc null nếu sai
+// Đọc chữ trong file, kiểm tra đúng là dữ liệu Việc cần làm.
+// Trả về { todos, categories } (categories = null nếu file cũ chưa có), hoặc null nếu file sai
 function parseDataText(text) {
   let data;
   try {
@@ -185,7 +238,8 @@ function parseDataText(text) {
     alert('File này không phải dữ liệu Việc cần làm.');
     return null;
   }
-  return list;
+  const cats = (data && isValidCategories(data.categories)) ? data.categories : null;
+  return { todos: list, categories: cats };
 }
 
 // Hiện dòng trạng thái file trong panel
@@ -195,56 +249,229 @@ function setFileStatus(message) {
 
 // Gộp nhiều lần lưu liên tiếp: đợi 0,3 giây không có thay đổi mới thì mới ghi file 1 lần
 function scheduleFileWrite() {
-  if (!fileHandle) return;   // chưa nối file thì thôi
+  if (!fileHandle) return;   // chưa nối file mặc định thì thôi
   clearTimeout(fileTimer);
   fileTimer = setTimeout(writeToFile, 300);
 }
 
-// Ghi toàn bộ dữ liệu vào file đã nối
+// Ghi toàn bộ dữ liệu vào một file
 // "async / await": chờ máy ghi file xong rồi mới chạy dòng tiếp theo
+async function writeDataTo(handle) {
+  const writable = await handle.createWritable();   // mở file để ghi
+  await writable.write(buildDataText());           // ghi chữ vào
+  await writable.close();                          // đóng file -> lúc này mới thật sự lưu
+}
+
+// Ghi vào file mặc định (tự chạy sau mỗi thay đổi)
 async function writeToFile() {
   if (!fileHandle) return;
   try {
-    const writable = await fileHandle.createWritable();   // mở file để ghi
-    await writable.write(buildDataText());               // ghi chữ vào
-    await writable.close();                              // đóng file -> lúc này mới thật sự lưu
-    setFileStatus('✅ Tự lưu vào "' + fileHandle.name + '" lúc ' + formatClock(Date.now()) + '.');
+    await writeDataTo(fileHandle);
+    setFileStatus('✅ Tự lưu vào file mặc định "' + fileHandle.name + '" lúc ' + formatClock(Date.now()) + '.');
   } catch (error) {
     fileHandle = null;
-    setFileStatus('⚠️ Không ghi được file. Bấm "Lưu ra file" để chọn lại file.');
+    setFileStatus('⚠️ Không ghi được file mặc định. Bấm nút phía trên để chọn lại.');
+    showDefaultButton('Chọn lại file mặc định');
   }
 }
 
-// Nút "💾 Lưu ra file"
-async function saveToFile() {
+// ----- Cất "tay cầm" của file mặc định vào IndexedDB -----
+// IndexedDB là một "tủ đồ" khác trong trình duyệt, cất được cả tay cầm file (localStorage thì không).
+// Nhờ vậy lần sau mở trang, ta biết file mặc định là file nào mà không phải chọn lại.
+const DB_NAME  = 'viec-can-lam';
+const DB_STORE = 'files';
+const DB_KEY   = 'defaultFile';
+
+// Mở "tủ đồ". new Promise: gói việc phải chờ lại để dùng được với await
+function openDb() {
+  return new Promise(function (resolve, reject) {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = function () {      // lần đầu: tạo ngăn "files"
+      request.result.createObjectStore(DB_STORE);
+    };
+    request.onsuccess = function () { resolve(request.result); };
+    request.onerror   = function () { reject(request.error); };
+  });
+}
+
+// Lấy đồ trong tủ ra (không có thì được undefined)
+async function dbGet(key) {
+  const db = await openDb();
+  return new Promise(function (resolve, reject) {
+    const request = db.transaction(DB_STORE).objectStore(DB_STORE).get(key);
+    request.onsuccess = function () { resolve(request.result); };
+    request.onerror   = function () { reject(request.error); };
+  });
+}
+
+// Cất đồ vào tủ
+async function dbSet(key, value) {
+  const db = await openDb();
+  return new Promise(function (resolve, reject) {
+    const request = db.transaction(DB_STORE, 'readwrite').objectStore(DB_STORE).put(value, key);
+    request.onsuccess = function () { resolve(); };
+    request.onerror   = function () { reject(request.error); };
+  });
+}
+
+// Hiện nút file mặc định với chữ cho trước
+function showDefaultButton(label) {
+  fileDefaultLabel.textContent = label;
+  fileDefaultBtn.hidden = false;
+}
+
+// Tay cầm của file mặc định đã nhớ nhưng CHƯA được phép đọc/ghi
+// (trình duyệt bắt bạn bấm 1 cái để cho phép). null = không có
+let pendingHandle = null;
+
+// Mở trang: tìm file mặc định đã chọn lần trước và đọc nó TRƯỚC TIÊN
+async function initDefaultFile() {
   if (!canUseFilePicker()) {
-    downloadDataFile();   // trình duyệt không hỗ trợ: tải file về máy
+    setFileStatus('Trình duyệt này không tự ghi vào file được: dữ liệu tự lưu trong trình duyệt. ' +
+                  'Dùng "Lưu bản riêng" để tải file về, "Mở bản riêng" để mở lại.');
     return;
   }
+  let handle = null;
+  try {
+    handle = await dbGet(DB_KEY);
+  } catch (error) {
+    handle = null;
+  }
+  if (!handle) {
+    showDefaultButton('Chọn file mặc định');
+    setFileStatus('Chưa có file mặc định. Bấm "Chọn file mặc định" để dữ liệu tự lưu liên tục vào 1 file.');
+    return;
+  }
+  // Hỏi trình duyệt: trang đã được phép đọc/ghi file này chưa?
+  const permission = await handle.queryPermission({ mode: 'readwrite' });
+  if (permission === 'granted') {
+    await useDefaultFile(handle);
+  } else {
+    // Chưa được phép: cần bạn bấm nút 1 lần
+    pendingHandle = handle;
+    showDefaultButton('Mở file mặc định "' + handle.name + '"');
+    setFileStatus('🔒 Trình duyệt cần bạn cho phép. Bấm nút phía trên để mở file mặc định.');
+  }
+}
+
+// Đọc file mặc định rồi nối vào: từ giờ mọi thay đổi tự lưu vào đây
+async function useDefaultFile(handle) {
+  const file = await handle.getFile();
+  const text = await file.text();
+  fileHandle = handle;
+  showDefaultButton('Đổi file mặc định');
+
+  if (text.trim() === '') {
+    // File mới tinh, chưa có gì: ghi dữ liệu đang có trên trang vào
+    await writeToFile();
+    return;
+  }
+  const data = parseDataText(text);
+  if (!data) {
+    fileHandle = null;   // file hỏng: không ghi đè lên, để bạn tự kiểm tra
+    setFileStatus('⚠️ File mặc định "' + handle.name + '" bị lỗi. Bấm nút phía trên để chọn file khác.');
+    return;
+  }
+  useLoadedData(data);   // dùng dữ liệu trong file (lưu lại vào trình duyệt và file)
+  setFileStatus('✅ Đã mở file mặc định "' + handle.name + '". Mọi thay đổi tự lưu vào file này.');
+}
+
+// Nút file mặc định: "Chọn file mặc định" / "Mở file mặc định ..." / "Đổi file mặc định"
+async function onDefaultFileClick() {
+  // Trường hợp 1: đã nhớ file nhưng chưa được phép -> xin phép rồi mở
+  if (pendingHandle) {
+    const handle = pendingHandle;
+    let permission = 'denied';
+    try {
+      permission = await handle.requestPermission({ mode: 'readwrite' });
+    } catch (error) {
+      permission = 'denied';
+    }
+    if (permission !== 'granted') {
+      setFileStatus('⚠️ Chưa được phép mở file. Bấm lại nút và chọn "Cho phép" (Allow).');
+      return;
+    }
+    pendingHandle = null;
+    try {
+      await useDefaultFile(handle);
+    } catch (error) {
+      setFileStatus('⚠️ Không mở được file (có thể đã bị xóa hoặc đổi tên). Bấm nút để chọn file khác.');
+      showDefaultButton('Chọn file mặc định');
+    }
+    return;
+  }
+
+  // Trường hợp 2: chọn file mặc định mới (hoặc đổi sang file khác)
+  let handle;
+  try {
+    handle = await window.showSaveFilePicker({ suggestedName: 'todo-data.json', types: FILE_TYPES });
+  } catch (error) {
+    return;   // bấm Hủy
+  }
+
+  // File chọn đã có dữ liệu sẵn? Hỏi dùng dữ liệu nào
+  let data = null;
+  try {
+    const text = await (await handle.getFile()).text();
+    if (text.trim() !== '') data = parseDataText(text);
+  } catch (error) {
+    data = null;
+  }
+  const useFileData = data && confirm('File "' + handle.name + '" đã có ' + data.todos.length + ' việc.\n' +
+    'OK = mở dữ liệu trong file này.\nHủy = ghi đè file bằng dữ liệu đang có trên trang.');
+
+  await dbSet(DB_KEY, handle);   // nhớ file này cho những lần mở trang sau
+  fileHandle = handle;
+  showDefaultButton('Đổi file mặc định');
+  if (useFileData) {
+    useLoadedData(data);
+    setFileStatus('✅ Đã mở file mặc định "' + handle.name + '". Mọi thay đổi tự lưu vào file này.');
+  } else {
+    await writeToFile();
+  }
+}
+
+// Ngày giờ hiện tại để đặt tên bản riêng. Ví dụ: "2026-12-04_15h30"
+function stampForFileName() {
+  const now = new Date();
+  return dateKey(now.getTime()) + '_' +
+         String(now.getHours()).padStart(2, '0') + 'h' + String(now.getMinutes()).padStart(2, '0');
+}
+
+// Nút "Lưu bản riêng": lưu dữ liệu lúc này ra MỘT FILE KHÁC (không đổi file mặc định)
+async function saveToFile() {
+  const name = 'todo-ban-rieng_' + stampForFileName() + '.json';
+  if (!canUseFilePicker()) {
+    downloadDataFile(name);   // trình duyệt không hỗ trợ: tải file về máy
+    return;
+  }
+  let handle;
   try {
     // Hiện hộp thoại "Lưu thành..." của Windows để bạn chọn chỗ lưu
-    fileHandle = await window.showSaveFilePicker({
-      suggestedName: 'todo-data.json',
-      types: [{ description: 'Dữ liệu Việc cần làm', accept: { 'application/json': ['.json'] } }],
-    });
+    handle = await window.showSaveFilePicker({ suggestedName: name, types: FILE_TYPES });
   } catch (error) {
     return;   // bạn bấm Hủy trong hộp thoại thì thôi
   }
-  await writeToFile();
+  try {
+    await writeDataTo(handle);
+    setFileStatus('✅ Đã lưu bản riêng "' + handle.name + '". Bấm "Mở bản riêng" để mở lại.');
+  } catch (error) {
+    setFileStatus('⚠️ Không lưu được bản riêng.');
+  }
 }
 
 // Cách dự phòng: tạo file trong bộ nhớ rồi cho trình duyệt tải về
-function downloadDataFile() {
+function downloadDataFile(name) {
   const blob = new Blob([buildDataText()], { type: 'application/json' });
   const link = document.createElement('a');
   link.href = URL.createObjectURL(blob);
-  link.download = 'todo-data.json';
+  link.download = name;
   link.click();
   URL.revokeObjectURL(link.href);
-  setFileStatus('📥 Đã tải file "todo-data.json" về thư mục Tải xuống. Lần sau bấm "Mở file" để mở lại.');
+  setFileStatus('📥 Đã tải "' + name + '" về thư mục Tải xuống. Bấm "Mở bản riêng" để mở lại.');
 }
 
-// Nút "📂 Mở file"
+// Nút "Mở bản riêng": đọc một file đã lưu riêng rồi dùng dữ liệu trong đó
 async function openFile() {
   if (!canUseFilePicker()) {
     fileInput.click();   // trình duyệt không hỗ trợ: mở hộp chọn file kiểu cũ
@@ -252,32 +479,17 @@ async function openFile() {
   }
   let handle;
   try {
-    const picked = await window.showOpenFilePicker({
-      types: [{ description: 'Dữ liệu Việc cần làm', accept: { 'application/json': ['.json'] } }],
-    });
+    const picked = await window.showOpenFilePicker({ types: FILE_TYPES });
     handle = picked[0];
   } catch (error) {
     return;   // bấm Hủy
   }
-
-  // Xin quyền ghi ngay (trình duyệt chỉ cho xin ngay sau khi bạn bấm nút),
-  // để từ giờ mỗi thay đổi đều tự lưu vào chính file này
-  let canWrite = false;
-  try {
-    canWrite = (await handle.requestPermission({ mode: 'readwrite' })) === 'granted';
-  } catch (error) {
-    canWrite = false;   // không xin được thì vẫn mở để xem (chỉ đọc)
-  }
-
   const file = await handle.getFile();
-  const list = parseDataText(await file.text());
-  if (!list || !confirmReplace(handle.name)) return;
-
-  fileHandle = canWrite ? handle : null;
-  useLoadedTodos(list);
-  setFileStatus(fileHandle
-    ? '✅ Đã mở "' + handle.name + '". Từ giờ mọi thay đổi tự lưu vào file này.'
-    : '📂 Đã mở "' + handle.name + '" (chỉ đọc). Bấm "Lưu ra file" để lưu thay đổi.');
+  const data = parseDataText(await file.text());
+  if (!data || !confirmReplace(handle.name)) return;
+  useLoadedData(data);
+  setFileStatus('📂 Đã mở bản riêng "' + handle.name + '".' +
+    (fileHandle ? ' Dữ liệu này đang tự lưu vào file mặc định "' + fileHandle.name + '".' : ''));
 }
 
 // Cách dự phòng: khi chọn xong file trong hộp chọn file kiểu cũ
@@ -285,11 +497,10 @@ function openFromFileInput() {
   const file = fileInput.files[0];
   if (!file) return;
   file.text().then(function (text) {
-    const list = parseDataText(text);
-    if (!list || !confirmReplace(file.name)) return;
-    fileHandle = null;
-    useLoadedTodos(list);
-    setFileStatus('📂 Đã mở "' + file.name + '". Nhớ bấm "Lưu ra file" để cập nhật file.');
+    const data = parseDataText(text);
+    if (!data || !confirmReplace(file.name)) return;
+    useLoadedData(data);
+    setFileStatus('📂 Đã mở bản riêng "' + file.name + '".');
   });
   fileInput.value = '';   // xóa lựa chọn để lần sau chọn lại cùng file vẫn được
 }
@@ -297,14 +508,19 @@ function openFromFileInput() {
 // Hỏi trước khi thay danh sách hiện tại bằng dữ liệu trong file
 function confirmReplace(fileName) {
   if (todos.length === 0) return true;   // đang trống thì khỏi hỏi
-  return confirm('Thay danh sách hiện tại bằng dữ liệu trong file "' + fileName + '"?\n' +
-                 'Các việc đang có trên trang sẽ được thay bằng các việc trong file.');
+  return confirm('Mở dữ liệu trong file "' + fileName + '"?\n' +
+                 'Các việc đang có trên trang sẽ được thay bằng các việc trong file.\n' +
+                 '(Muốn giữ dữ liệu hiện tại thì Hủy, rồi bấm "Lưu bản riêng" trước.)');
 }
 
-// Dùng danh sách việc vừa đọc từ file
-function useLoadedTodos(list) {
-  todos = list;
-  save();     // cất vào trình duyệt (và ghi lại file nếu đã nối)
+// Dùng dữ liệu vừa đọc từ file: việc + loại (nếu file có)
+function useLoadedData(data) {
+  todos = data.todos;
+  if (data.categories) {
+    categories = data.categories;
+    localStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories));
+  }
+  save();     // cất vào trình duyệt (và ghi lại file mặc định nếu đã nối)
   render();
 }
 
@@ -401,12 +617,12 @@ function createTimeCell(timestamp, extraClass) {
   return cell;
 }
 
-// Lấy mức ưu tiên của một việc, dựa vào loại của nó
+// Lấy mức ưu tiên của một việc = vị trí loại của nó trong danh sách (0 = trên cùng = quan trọng nhất)
 function priorityOf(todo) {
   const value = todo.category || DEFAULT_CATEGORY;
-  // find(): tìm trong danh sách loại cái có value trùng với loại của việc
-  const cat = CATEGORIES.find(function (c) { return c.value === value; });
-  return cat ? cat.priority : 99;   // loại lạ (không có trong danh sách) thì xếp cuối
+  // findIndex(): tìm VỊ TRÍ của loại có value trùng với loại của việc (không thấy thì trả về -1)
+  const index = categories.findIndex(function (c) { return c.value === value; });
+  return index === -1 ? 999 : index;   // loại lạ (không có trong danh sách) thì xếp cuối
 }
 
 // Tạo ô sổ xuống <select> để chọn loại nhiệm vụ cho một việc
@@ -416,15 +632,15 @@ function createCategorySelect(todo) {
   select.title = 'Chọn loại nhiệm vụ';
 
   // Mỗi loại là một lựa chọn <option> trong ô sổ xuống
-  CATEGORIES.forEach(function (cat) {
+  categories.forEach(function (cat) {
     const option = document.createElement('option');
     option.value = cat.value;
     option.textContent = cat.label;
     select.append(option);
   });
 
-  // Chọn sẵn loại của việc này. Việc cũ chưa có loại thì dùng loại mặc định
-  select.value = todo.category || DEFAULT_CATEGORY;
+  // Chọn sẵn loại của việc này. Việc cũ chưa có loại, hoặc loại đã bị xóa, thì dùng loại mặc định
+  select.value = findCategory(todo.category) ? todo.category : DEFAULT_CATEGORY;
 
   // Khi người dùng chọn loại khác
   select.addEventListener('change', function () {
@@ -471,9 +687,9 @@ function createDeadlineInput(todo, bell) {
 // ----- Ô TÊN VIỆC, TAG và KHUNG CHI TIẾT -----
 
 // Tạo ô tên việc:  [tên việc       ] [☆]
-//                  [☀️ Ngày của tôi ]
+//                  [🔔 16:00  ☀️ Ngày của tôi ]
 // Bấm vào tên thì mở khung chi tiết. Bấm ngôi sao thì bật/tắt "Quan trọng"
-function createTextCell(todo) {
+function createTextCell(todo, bell) {
   const cell = document.createElement('div');
   cell.className = 'text';
 
@@ -499,7 +715,8 @@ function createTextCell(todo) {
     if (todo[tag.key]) addTagChip(tagLine, tag.label);
   });
   if (todo.note) addTagChip(tagLine, '📝 Có ghi chú');
-  if (tagLine.children.length > 0) body.append(tagLine);   // không có tag thì không thêm dòng
+  tagLine.prepend(bell);   // chuông đứng đầu dòng (chỉ hiện khi việc có hạn và chưa xong)
+  body.append(tagLine);
 
   // Ngôi sao Quan trọng: ☆ rỗng = tắt, ★ đặc = bật
   const star = document.createElement('button');
@@ -550,7 +767,7 @@ function renderDetail() {
   detailName.disabled = todo.done;   // việc đã xong thì không đổi tên được
 
   // Bảng thông tin: mỗi dòng gồm tên (dt) và giá trị (dd)
-  const cat = CATEGORIES.find(function (c) { return c.value === (todo.category || DEFAULT_CATEGORY); });
+  const cat = findCategory(todo.category || DEFAULT_CATEGORY);
   detailInfo.textContent = '';
   addDetailRow('Trạng thái', todo.done ? '✅ Đã xong' : '❌ Chưa xong');
   addDetailRow('Ngày', formatDate(getDate(todo)));
@@ -578,6 +795,136 @@ function addDetailRow(name, value) {
   detailInfo.append(dt, dd);
 }
 
+// ----- MỤC CÀI ĐẶT: loại nhiệm vụ và thứ tự ưu tiên -----
+
+// Mở khung Cài đặt
+function openSetup() {
+  renderSetup();
+  setupDialog.showModal();
+}
+
+// Vẽ danh sách loại trong khung Cài đặt. Mỗi dòng:
+//   1.  [💼 Công việc    ]  ⏰[0]  ▲ ▼ 🗑️
+function renderSetup() {
+  catListEl.innerHTML = '';
+  categories.forEach(function (cat, index) {
+    const li = document.createElement('li');
+    li.className = 'cat-row';
+
+    // Ô tên loại: sửa xong (rời ô hoặc nhấn Enter) thì lưu
+    const nameInput = document.createElement('input');
+    nameInput.type = 'text';
+    nameInput.className = 'cat-label';
+    nameInput.maxLength = 30;
+    nameInput.value = cat.label;
+    nameInput.title = 'Sửa tên loại';
+    nameInput.addEventListener('change', function () {
+      renameCategory(index, nameInput.value);
+    });
+
+    // Ô số phút báo trước hạn
+    const warnInput = document.createElement('input');
+    warnInput.type = 'number';
+    warnInput.className = 'cat-warn';
+    warnInput.min = 0;
+    warnInput.max = 240;
+    warnInput.value = cat.warnBefore || 0;
+    warnInput.title = 'Số phút trước hạn thì chuông nháy đỏ (0 = tới hạn mới nháy)';
+    warnInput.addEventListener('change', function () {
+      setCategoryWarn(index, warnInput.value);
+    });
+    const warnLabel = document.createElement('label');
+    warnLabel.className = 'cat-warn-label';
+    warnLabel.append('⏰', warnInput);
+
+    // Nút lên / xuống để đổi thứ tự ưu tiên
+    const upBtn = createSetupButton('▲', 'Ưu tiên hơn (đưa lên)', index === 0, function () {
+      moveCategory(index, -1);
+    });
+    const downBtn = createSetupButton('▼', 'Ưu tiên kém hơn (đưa xuống)', index === categories.length - 1, function () {
+      moveCategory(index, 1);
+    });
+    // Nút xóa. Loại mặc định "Khác" không xóa được
+    const isDefault = cat.value === DEFAULT_CATEGORY;
+    const delBtn = createSetupButton('🗑️', isDefault ? 'Loại mặc định, không xóa được' : 'Xóa loại này', isDefault, function () {
+      deleteCategory(index);
+    });
+
+    li.append(nameInput, warnLabel, upBtn, downBtn, delBtn);
+    catListEl.append(li);
+  });
+}
+
+// Tạo một nút nhỏ trong khung Cài đặt
+function createSetupButton(text, title, disabled, onClick) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'cat-btn';
+  btn.textContent = text;
+  btn.title = title;
+  btn.disabled = disabled;
+  btn.addEventListener('click', onClick);
+  return btn;
+}
+
+// Sau mỗi thay đổi loại: lưu -> vẽ lại danh sách việc -> vẽ lại khung Cài đặt
+function afterCategoryChange() {
+  saveCategories();
+  render();
+  renderSetup();
+}
+
+// Đổi chỗ loại ở vị trí index với loại bên trên (step = -1) hoặc bên dưới (step = 1)
+function moveCategory(index, step) {
+  const target = index + step;
+  if (target < 0 || target >= categories.length) return;
+  const temp = categories[index];          // đổi chỗ 2 phần tử, giống đổi chỗ 2 bạn ngồi cạnh nhau
+  categories[index] = categories[target];
+  categories[target] = temp;
+  afterCategoryChange();
+}
+
+// Đổi tên loại. Để trống thì giữ tên cũ
+function renameCategory(index, label) {
+  const text = label.trim();
+  if (text !== '') categories[index].label = text;
+  afterCategoryChange();
+}
+
+// Đổi số phút báo trước của loại (chỉ nhận số nguyên từ 0 đến 240)
+function setCategoryWarn(index, value) {
+  const minutes = Number(value);
+  if (Number.isInteger(minutes) && minutes >= 0 && minutes <= 240) {
+    categories[index].warnBefore = minutes;
+  }
+  afterCategoryChange();
+}
+
+// Xóa một loại. Các việc đang mang loại đó chuyển sang loại "Khác"
+function deleteCategory(index) {
+  const cat = categories[index];
+  if (cat.value === DEFAULT_CATEGORY) return;
+  const used = todos.filter(function (todo) { return todo.category === cat.value; });
+  const message = 'Xóa loại "' + cat.label + '"?' +
+    (used.length > 0 ? '\n' + used.length + ' việc đang mang loại này sẽ chuyển sang "' + findCategory(DEFAULT_CATEGORY).label + '".' : '');
+  if (!confirm(message)) return;
+
+  used.forEach(function (todo) { todo.category = DEFAULT_CATEGORY; });
+  categories.splice(index, 1);   // splice: cắt bỏ 1 phần tử ở vị trí index
+  save();
+  afterCategoryChange();
+}
+
+// Thêm loại mới vào CUỐI danh sách (ưu tiên thấp nhất, bấm ▲ để đưa lên)
+function addCategory(label) {
+  categories.push({
+    value: 'cat-' + Date.now(),   // tên ngắn riêng cho máy, không trùng
+    label: label,
+    warnBefore: 0,
+  });
+  afterCategoryChange();
+}
+
 // Kiểm tra tất cả chuông trên trang: quá hạn mà chưa xong thì nháy đỏ
 // Hàm này chạy sau mỗi lần vẽ, và tự chạy lại mỗi 10 giây (xem BƯỚC 7)
 function updateBells() {
@@ -588,8 +935,11 @@ function updateBells() {
     const warnMs = Number(bell.dataset.warn || 0) * 60 * 1000;   // đổi phút ra mili giây
     bell.classList.remove('waiting', 'overdue');      // xóa trạng thái cũ
     bell.title = '';
+    bell.textContent = '🔔';
 
     if (!deadline || done) return;   // chưa đặt hạn hoặc đã xong: chuông ẩn
+
+    bell.textContent = '🔔 ' + formatClock(deadline);   // hiện kèm giờ hạn, ví dụ "🔔 16:00"
 
     if (now > deadline) {
       bell.classList.add('overdue');   // đã quá giờ: nháy đỏ
@@ -640,7 +990,55 @@ function selectDate(key) {
 function renderPanel() {
   if (sidePanel.hidden) return;
   renderCalendar();
+  renderTagList();
   renderDayList();
+}
+
+// Vẽ danh sách tag dưới lịch:  ☀️ Ngày của tôi ........ 2
+// Số bên phải = số việc có tag đó trong ngày đang xem. Bấm vào thì chỉ xem các việc có tag đó
+function renderTagList() {
+  const dayTodos = todosOfDate(selectedDate);
+  tagListEl.innerHTML = '';
+
+  // Dòng đầu "Tất cả việc" để bỏ lọc, rồi tới từng tag
+  const rows = [{ key: null, label: '📋 Tất cả việc' }].concat(TAGS);
+  rows.forEach(function (tag) {
+    const count = tag.key === null
+      ? dayTodos.length
+      : dayTodos.filter(function (todo) { return todo[tag.key]; }).length;
+
+    const row = document.createElement('button');
+    row.className = 'tag-row';
+    if (tagFilter === tag.key) row.classList.add('selected');   // tag đang chọn: tô đậm
+
+    const name = document.createElement('span');
+    name.textContent = tag.label;
+    const num = document.createElement('span');
+    num.className = 'tag-count';
+    num.textContent = count;
+    row.append(name, num);
+
+    row.title = tag.key === null
+      ? 'Xem tất cả việc của ngày ' + formatDate(selectedDate)
+      : 'Chỉ xem các việc có tag này. Khi đang chọn tag, việc mới thêm sẽ tự có tag này';
+    row.addEventListener('click', function () {
+      selectTag(tag.key);
+    });
+    tagListEl.append(row);
+  });
+}
+
+// Chọn một tag để lọc (bấm lại tag đang chọn thì bỏ lọc)
+function selectTag(key) {
+  tagFilter = (tagFilter === key) ? null : key;
+  render();
+  if (isDrawerMode()) closePanel();   // màn hình hẹp: đóng ngăn kéo cho thấy danh sách
+}
+
+// Lấy chữ của một tag. Ví dụ: 'important' -> '⭐ Quan trọng'
+function tagLabel(key) {
+  const tag = TAGS.find(function (t) { return t.key === key; });
+  return tag ? tag.label : '';
 }
 
 // Vẽ lịch của tháng calMonth / năm calYear
@@ -938,7 +1336,13 @@ function render() {
     if (filter === 'active') return !todo.done;   // chỉ việc chưa xong
     if (filter === 'done')   return todo.done;    // chỉ việc đã xong
     return true;                                  // 'all': hiện hết
+  }).filter(function (todo) {
+    return tagFilter === null || todo[tagFilter];   // đang chọn tag thì chỉ giữ việc có tag đó
   });
+
+  // Dòng báo đang lọc theo tag
+  tagFilterNote.hidden = tagFilter === null;
+  tagFilterText.textContent = tagFilter === null ? '' : 'Đang xem các việc có tag ' + tagLabel(tagFilter);
 
   // Xếp theo mức ưu tiên của loại: Công việc -> Học tập -> Việc nhà -> Sức khỏe -> Khác
   // sort() so sánh từng cặp việc a, b: kết quả âm thì a lên trước, dương thì b lên trước
@@ -967,8 +1371,11 @@ function render() {
       });
     }
 
-    // Ô tên việc: tên + dòng tag + ngôi sao. Bấm vào tên thì mở khung chi tiết
-    const text = createTextCell(todo);
+    // Chuông báo hạn. Chuông nằm ở dòng nhỏ DƯỚI tên việc (cạnh các tag)
+    const bell = createBell(todo);
+
+    // Ô tên việc: tên + dòng tag (có chuông) + ngôi sao. Bấm vào tên thì mở khung chi tiết
+    const text = createTextCell(todo, bell);
 
     // Nút xóa
     const del = document.createElement('button');
@@ -987,8 +1394,7 @@ function render() {
     // Ô sổ xuống chọn loại
     const category = createCategorySelect(todo);
 
-    // Ô hạn chót và chuông bên cạnh
-    const bell     = createBell(todo);
+    // Ô hạn chót. Đổi giờ thì chuông dưới tên việc cập nhật theo
     const deadline = createDeadlineInput(todo, bell);
 
     // Việc đã xong: khóa ô Loại và ô Hạn, không cho sửa nữa
@@ -998,8 +1404,8 @@ function render() {
     // Ô tích chọn để chuyển ngày (chỉ việc chưa xong mới có)
     const moveCell = createMoveCell(todo);
 
-    // Lắp 9 phần vào dòng, rồi lắp dòng vào danh sách
-    li.append(checkbox, text, category, start, end, deadline, bell, moveCell, del);
+    // Lắp 8 phần vào dòng, rồi lắp dòng vào danh sách
+    li.append(checkbox, text, category, start, end, deadline, moveCell, del);
     listEl.append(li);
   });
 
@@ -1008,6 +1414,8 @@ function render() {
   headEl.hidden = visible.length === 0;   // không có việc thì ẩn dòng tiêu đề cột
   if (dayTodos.length === 0) {
     emptyEl.textContent = 'Chưa có việc nào. Thêm việc đầu tiên nhé! ✍️';
+  } else if (tagFilter !== null) {
+    emptyEl.textContent = 'Không có việc nào có tag ' + tagLabel(tagFilter) + '.';
   } else {
     emptyEl.textContent = 'Không có việc nào ở mục này.';
   }
@@ -1054,7 +1462,7 @@ function render() {
 
 // Thêm việc mới
 function addTodo(text) {
-  todos.push({
+  const todo = {
     id: Date.now(),   // dùng thời điểm hiện tại (tính bằng mili giây) làm số riêng
     text: text,
     done: false,
@@ -1067,7 +1475,10 @@ function addTodo(text) {
     important: false,
     planned: false,
     note: '',                // ghi chú, lúc đầu trống
-  });
+  };
+  // Đang chọn một tag (ở panel Lịch) thì việc mới thêm tự mang tag đó
+  if (tagFilter !== null) todo[tagFilter] = true;
+  todos.push(todo);
   save();
   render();
 }
@@ -1227,9 +1638,11 @@ moveBtn.addEventListener('click', moveSelected);
 // (Mỗi thao tác cũng đã tự lưu, nút này để bạn chắc chắn và thấy được)
 saveBtn.addEventListener('click', function () {
   save();
-  saveBtn.textContent = '✅ Đã lưu';
+  saveLabel.textContent = 'Đã lưu ✓';     // chỉ đổi chữ, giữ nguyên biểu tượng
+  saveBtn.classList.add('saved');         // nút chuyển màu xanh lá trong chốc lát
   setTimeout(function () {
-    saveBtn.textContent = '💾 Lưu';
+    saveLabel.textContent = 'Lưu';
+    saveBtn.classList.remove('saved');
   }, 1500);
 });
 
@@ -1243,9 +1656,15 @@ panelBtn.addEventListener('click', function () {
 });
 panelClose.addEventListener('click', closePanel);
 
+// Nút "✕ Bỏ lọc" trên dòng báo đang lọc tag
+tagFilterClear.addEventListener('click', function () {
+  tagFilter = null;
+  render();
+});
+
 // Nhấn phím Esc thì đóng cả 2 panel (đồng hồ vẫn chạy)
 document.addEventListener('keydown', function (event) {
-  if (detailDialog.open) return;   // đang mở khung chi tiết thì Esc chỉ đóng khung đó
+  if (detailDialog.open || setupDialog.open) return;   // đang mở hộp thoại thì Esc chỉ đóng hộp thoại đó
   if (event.key === 'Escape') {
     closePanel();
     closePomo();
@@ -1267,6 +1686,7 @@ calNext.addEventListener('click', function () {
 });
 
 // ----- File dữ liệu -----
+fileDefaultBtn.addEventListener('click', onDefaultFileClick);
 fileSaveBtn.addEventListener('click', saveToFile);
 fileOpenBtn.addEventListener('click', openFile);
 fileInput.addEventListener('change', openFromFileInput);
@@ -1342,6 +1762,20 @@ detailNote.addEventListener('input', function () {
   save();
 });
 
+// ----- Khung Cài đặt -----
+setupBtn.addEventListener('click', openSetup);
+setupClose.addEventListener('click', function () {
+  setupDialog.close();
+});
+catForm.addEventListener('submit', function (event) {
+  event.preventDefault();   // không cho trang tải lại
+  const label = catName.value.trim();
+  if (label === '') return;
+  addCategory(label);
+  catName.value = '';
+  catName.focus();
+});
+
 // 3 nút tag trong khung chi tiết
 tagBtns.forEach(function (btn) {
   btn.addEventListener('click', function () {
@@ -1356,10 +1790,12 @@ load();
 render();
 pomoRender();   // vẽ đồng hồ lần đầu (25:00)
 
-// Nhắc cách dùng file dữ liệu cho phù hợp với trình duyệt đang dùng
-setFileStatus(canUseFilePicker()
-  ? 'Chưa nối với file nào. Bấm "Lưu ra file" để tạo file, hoặc "Mở file" để mở file cũ.'
-  : 'Trình duyệt này sẽ tải file về và chọn file lên (không tự lưu vào file được).');
+// Lịch luôn hiện cạnh danh sách việc (bấm nút 📅 Lịch để ẩn).
+// Màn hình hẹp thì lịch là ngăn kéo đè lên danh sách, nên để đóng, bấm nút mới mở
+if (!isDrawerMode()) openPanel();
+
+// Tìm và đọc file mặc định TRƯỚC TIÊN (nếu đã chọn từ lần trước)
+initDefaultFile();
 
 // Cứ 10 giây kiểm tra chuông một lần, để tới hạn là chuông tự nháy đỏ
 // mà không cần tải lại trang

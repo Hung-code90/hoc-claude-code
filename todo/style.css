@@ -7,7 +7,7 @@ body {
   justify-content: center;
   padding-top: 48px;
   box-sizing: border-box;
-  background: #5b6ee1;            /* tím xanh */
+  background: #eef0f8;            /* xám tím rất nhạt, dịu mắt; màu tím xanh #5b6ee1 dùng làm điểm nhấn */
   font-family: "Segoe UI", Arial, sans-serif;
   color: #333;
 }
@@ -19,7 +19,7 @@ body {
   max-width: 92vw;                /* màn hình nhỏ thì co lại */
   padding: 28px 32px;
   border-radius: 16px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);   /* bóng đổ */
+  box-shadow: 0 6px 24px rgba(40, 50, 110, 0.10);   /* bóng đổ nhẹ, hợp với nền sáng */
   position: relative;             /* để nút "📅 Lịch" đặt được ở góc khung */
 }
 
@@ -80,12 +80,31 @@ button {
   outline: none;
   border-color: #5b6ee1;
 }
-#save-btn {
-  background: white;
-  color: #5b6ee1;
-  border: 2px solid #5b6ee1;
-  font-weight: bold;
+#save-btn {                       /* nút Lưu: biểu tượng nét mảnh + chữ, chuyển động mượt */
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   padding: 8px 14px;
+  border: 1px solid #dfe3fb;
+  background: #f4f6ff;
+  color: #3a4bc0;
+  font-size: 14px;
+  font-weight: 600;
+  transition: transform 0.15s, box-shadow 0.15s, background 0.15s, color 0.15s;
+}
+#save-btn:hover {
+  transform: translateY(-1px);    /* nhích lên 1 chút */
+  box-shadow: 0 4px 12px rgba(91, 110, 225, 0.25);
+  background: #e8ebff;
+}
+#save-btn:active {
+  transform: translateY(0);
+  box-shadow: none;
+}
+#save-btn.saved {                 /* vừa bấm Lưu: xanh lá trong chốc lát */
+  background: #3a9d6b;
+  border-color: #3a9d6b;
+  color: white;
 }
 
 .count-done {                     /* số việc đã xong: xanh lá */
@@ -160,7 +179,7 @@ button {
   display: flex;                  /* ô tích | chữ | nút xóa trên một hàng */
   align-items: center;
   gap: 10px;
-  padding: 10px 4px;
+  padding: 14px 4px;              /* cao hơn để dễ nhìn, dễ bấm */
   border-bottom: 1px solid #eee;
 }
 #todo-list input[type="checkbox"] {
@@ -222,11 +241,12 @@ button {
   text-decoration: line-through;  /* gạch ngang */
   color: #aaa;
 }
-.tag-line {                       /* dòng tag nhỏ dưới tên việc */
+.tag-line {                       /* dòng nhỏ dưới tên việc: chuông + tag */
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 2px 8px;
-  margin-top: 2px;
+  margin-top: 3px;
 }
 .tag-chip {
   font-size: 11px;
@@ -307,27 +327,24 @@ input.deadline:focus {
   border-color: #5b6ee1;
 }
 
-/* ===== Ô chuông ===== */
-.bell,
-.bell-gap {
-  width: 26px;
-  height: 26px;
-  flex-shrink: 0;
-}
+/* ===== Chuông báo hạn: nhãn nhỏ nằm DƯỚI tên việc, ví dụ "🔔 16:00" ===== */
 .bell {
-  line-height: 26px;
-  text-align: center;
-  font-size: 15px;
-  border-radius: 6px;
-  visibility: hidden;             /* mặc định ẩn (chưa đặt hạn hoặc đã xong) */
+  display: none;                  /* mặc định ẩn (chưa đặt hạn hoặc đã xong) */
+  padding: 0 7px;
+  border-radius: 999px;           /* bo tròn 2 đầu như viên thuốc */
+  font-size: 11px;
+  line-height: 18px;
 }
-.bell.waiting {                   /* có hạn nhưng chưa tới giờ: hiện mờ */
-  visibility: visible;
-  opacity: 0.35;
+.bell.waiting {                   /* có hạn nhưng chưa tới giờ: nhãn xám nhạt */
+  display: inline-block;
+  background: #f1f2f7;
+  color: #777;
 }
-.bell.overdue {                   /* quá hạn mà chưa xong: ô đỏ nháy liên tục */
-  visibility: visible;
+.bell.overdue {                   /* quá hạn mà chưa xong: nhãn đỏ nháy liên tục */
+  display: inline-block;
   background: #d9534f;
+  color: white;
+  font-weight: bold;
   animation: blink 1s infinite;   /* chạy hiệu ứng "blink" mỗi 1 giây, lặp mãi */
 }
 @keyframes blink {                /* hiệu ứng nháy: giữa chừng thì mờ đi */
@@ -474,7 +491,7 @@ input.deadline:focus {
   padding: 18px 16px;
   background: white;
   border-radius: 16px;
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  box-shadow: 0 6px 24px rgba(40, 50, 110, 0.10);
   position: sticky;               /* cuộn trang thì panel vẫn đứng yên trong tầm nhìn */
   top: 24px;
   max-height: calc(100vh - 48px);
@@ -651,20 +668,77 @@ input.deadline:focus {
   display: flex;
   gap: 8px;
 }
-#file-save-btn {
+/* Nút file kiểu hiện đại: biểu tượng nét mảnh + chữ, bo tròn,
+   rê chuột vào thì nổi nhẹ lên (transition = chuyển động mượt) */
+.file-btn {
   flex: 1;
-  background: #5b6ee1;
-  color: white;
-  font-weight: bold;
-  padding: 8px 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 9px 6px;
+  border: 1px solid #dfe3fb;
+  border-radius: 10px;
+  background: #f4f6ff;
+  color: #3a4bc0;
+  font-size: 12.5px;
+  white-space: nowrap;            /* chữ trên nút nằm gọn 1 dòng */
+  font-weight: 600;
+  transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
 }
-#file-open-btn {
-  flex: 1;
-  background: white;
-  color: #5b6ee1;
-  border: 2px solid #5b6ee1;
+.file-btn:hover {
+  transform: translateY(-1px);    /* nhích lên 1 chút */
+  box-shadow: 0 4px 12px rgba(91, 110, 225, 0.25);
+  background: #e8ebff;
+}
+.file-btn:active {
+  transform: translateY(0);       /* bấm xuống thì về chỗ cũ */
+  box-shadow: none;
+}
+.file-btn svg {
+  flex-shrink: 0;
+}
+.file-btn-primary {               /* nút chính: nền tím xanh */
+  background: #5b6ee1;
+  border-color: #5b6ee1;
+  color: white;
+}
+.file-btn-primary:hover {
+  background: #4c5fd6;
+}
+.file-btn-wide {                  /* nút file mặc định: rộng hết hàng */
+  width: 100%;
+  margin-bottom: 8px;
+}
+#file-default-btn[hidden] {       /* cần dòng này vì "display: inline-flex" sẽ đè lên "hidden" */
+  display: none;
+}
+
+/* ----- Danh sách tag dưới lịch ----- */
+.tag-row {                        /* mỗi tag là một hàng: tên bên trái, số bên phải */
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  padding: 8px 10px;
+  margin-bottom: 2px;
+  background: transparent;
+  border-radius: 8px;
+  color: #333;
+  font-size: 14px;
+  text-align: left;
+}
+.tag-row:hover {
+  background: #f2f3fb;
+}
+.tag-row.selected {               /* tag đang chọn: nền tím xanh nhạt */
+  background: #eef0ff;
+  color: #3a4bc0;
   font-weight: bold;
-  padding: 6px 10px;
+}
+.tag-count {
+  font-size: 13px;
+  color: #999;
 }
 #file-status {
   margin: 8px 0 0;
@@ -692,7 +766,7 @@ input.deadline:focus {
 /* Nút mở Pomodoro: góc trên bên PHẢI khung chính (đối xứng nút Lịch) */
 .pomo-btn {
   left: auto;
-  right: 24px;
+  right: 72px;                    /* nhường góc phải cho nút ⚙️ Cài đặt */
 }
 .pomo-btn.running {               /* đồng hồ đang chạy: nút đổi màu cho dễ thấy */
   background: #d9534f;
@@ -815,12 +889,16 @@ input.deadline:focus {
   }
   .pomo-btn {
     left: auto;
+    right: 52px;
+  }
+  .setup-btn {
     right: 12px;
   }
 }
 
 /* ===== KHUNG CHI TIẾT CÔNG VIỆC (hộp thoại <dialog>) ===== */
-#detail-dialog {
+#detail-dialog,
+#setup-dialog {
   width: 420px;
   max-width: calc(100vw - 32px);  /* màn hình hẹp thì thu nhỏ cho vừa */
   box-sizing: border-box;
@@ -830,7 +908,8 @@ input.deadline:focus {
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.3);
   color: #333;
 }
-#detail-dialog::backdrop {        /* lớp mờ phủ phía sau hộp thoại */
+#detail-dialog::backdrop,
+#setup-dialog::backdrop {        /* lớp mờ phủ phía sau hộp thoại */
   background: rgba(0, 0, 0, 0.35);
 }
 .detail-label {
@@ -901,4 +980,164 @@ input.deadline:focus {
   margin: 10px 0 0;
   font-size: 13px;
   color: #999;
+}
+
+/* ===== Dòng báo đang lọc theo tag (trên danh sách việc) ===== */
+#tag-filter-note {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: #3a4bc0;
+}
+#tag-filter-note[hidden] {        /* cần dòng này vì "display: flex" sẽ đè lên "hidden" */
+  display: none;
+}
+#tag-filter-clear {
+  padding: 3px 8px;
+  background: #eef0ff;
+  color: #3a4bc0;
+  font-size: 12px;
+}
+
+/* ===== Nút ⚙️ Cài đặt: góc trên cùng bên phải khung chính ===== */
+.setup-btn {
+  left: auto;
+  right: 24px;
+  padding: 6px 9px;
+}
+
+/* ===== KHUNG CÀI ĐẶT ===== */
+.setup-hint {
+  margin: 0 0 10px;
+  font-size: 12px;
+  color: #777;
+  line-height: 1.5;
+}
+.cat-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: cat;             /* bộ đếm tự đánh số 1. 2. 3. */
+}
+.cat-row {                        /* mỗi loại nằm gọn trên 1 hàng ngang */
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+.cat-row::before {                /* số thứ tự ưu tiên ở đầu hàng */
+  counter-increment: cat;
+  content: counter(cat) '.';
+  width: 20px;
+  flex-shrink: 0;
+  color: #999;
+  font-size: 13px;
+}
+.cat-label {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 2px solid #ddd;
+  border-radius: 8px;
+  font-size: 14px;
+  color: #333;
+}
+.cat-label:focus,
+.cat-warn:focus,
+#cat-name:focus {
+  outline: none;
+  border-color: #5b6ee1;
+}
+.cat-warn-label {
+  margin: 0 2px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.cat-warn {
+  width: 48px;
+  margin-left: 2px;
+  padding: 5px 4px;
+  border: 2px solid #ddd;
+  border-radius: 8px;
+  font-size: 13px;
+}
+.cat-btn {
+  padding: 4px 7px;
+  background: #f4f6ff;
+  color: #3a4bc0;
+  font-size: 12px;
+}
+.cat-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.cat-form {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+#cat-name {
+  flex: 1;
+  padding: 8px 10px;
+  border: 2px solid #ddd;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.cat-form button {
+  background: #5b6ee1;
+  color: white;
+  font-weight: bold;
+  padding: 8px 12px;
+}
+
+/* Màn hình rất hẹp (điện thoại): 3 nút góc trên chiếm hết hàng đầu,
+   nên đẩy tiêu đề xuống dưới các nút cho khỏi bị đè */
+@media (max-width: 560px) {
+  .card h1 {
+    margin-top: 40px;
+  }
+}
+
+/* =========================================================
+   MÀN HÌNH RỘNG (từ 1360px): LỊCH và KHUNG VIỆC LIỀN NHAU thành 1 khối,
+   giống một cửa sổ ứng dụng: cột lịch nền xám nhạt bên trái, việc nền trắng bên phải.
+   Panel Pomodoro vẫn tách riêng như cũ.
+   ========================================================= */
+@media (min-width: 1360px) {
+  .layout {
+    align-items: stretch;         /* lịch và khung việc cao bằng nhau */
+  }
+  #pomo-panel {
+    align-self: flex-start;       /* Pomodoro giữ chiều cao riêng, không kéo dài theo */
+  }
+  #side-panel {
+    margin-right: -16px;          /* bỏ khoảng hở 16px để dính sát khung việc */
+    border-radius: 16px 0 0 16px; /* chỉ bo 2 góc bên trái */
+    background: #f7f8fc;
+    border-right: 1px solid #e6e8f2;
+    position: relative;           /* không cần đứng yên khi cuộn nữa vì đã cao bằng khung việc */
+    top: 0;
+    max-height: none;
+    overflow: visible;
+    /* clip-path: cắt bóng ở mép phải để chỗ nối không bị vệt bóng */
+    clip-path: inset(-40px 0 -40px -40px);
+  }
+  #side-panel:not([hidden]) + .card {
+    border-radius: 0 16px 16px 0; /* chỉ bo 2 góc bên phải */
+    clip-path: inset(-40px -40px -40px 0);   /* cắt bóng ở mép trái */
+  }
+  #side-panel .day-item {         /* ô ngày nền trắng cho nổi trên nền xám nhạt */
+    background: white;
+    border-color: #e6e8f2;
+  }
+  #side-panel .day-item:hover {
+    border-color: #c9cff5;
+  }
+  #side-panel .day-item.selected {
+    border-color: #5b6ee1;
+    background: #eef0ff;
+  }
 }

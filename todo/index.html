@@ -32,15 +32,44 @@
       <span class="dot dot-done"></span> đã xong hết
     </p>
 
+    <!-- Danh sách tag: bấm một tag để chỉ xem các việc có tag đó. JavaScript sẽ vẽ vào đây -->
+    <h3>Tag</h3>
+    <div id="tag-list" class="tag-list"></div>
+
     <!-- Danh sách các ngày có việc: Sắp tới / Hôm nay / Đã qua -->
     <h3>Các ngày có việc</h3>
     <div id="day-list"></div>
 
     <!-- File dữ liệu: lưu ra file .json để lần sau mở lại vẫn còn -->
     <h3>File dữ liệu</h3>
+    <!-- Nút chọn / mở lại FILE MẶC ĐỊNH: mọi thay đổi tự lưu liên tục vào file này.
+         Biểu tượng vẽ bằng <svg> (hình vẽ bằng code), không cần tệp ảnh hay thư viện -->
+    <button id="file-default-btn" class="file-btn file-btn-wide" hidden>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/>
+        <path d="M14 3v5h5"/>
+        <path d="m9 14 2 2 4-4"/>
+      </svg>
+      <span id="file-default-label">Chọn file mặc định</span>
+    </button>
+    <!-- Lưu / mở một BẢN RIÊNG (khác với file mặc định) -->
     <div class="file-bar">
-      <button id="file-save-btn">💾 Lưu ra file</button>
-      <button id="file-open-btn">📂 Mở file</button>
+      <button id="file-save-btn" class="file-btn file-btn-primary" title="Lưu một bản riêng của dữ liệu hiện tại ra file khác">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 3v12"/>
+          <path d="m7 10 5 5 5-5"/>
+          <path d="M5 21h14"/>
+        </svg>
+        <span>Lưu bản riêng</span>
+      </button>
+      <button id="file-open-btn" class="file-btn" title="Mở một bản đã lưu riêng">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 6.5A1.5 1.5 0 0 1 4.5 5H9l2 2h8.5A1.5 1.5 0 0 1 21 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5z"/>
+          <path d="M12 16v-5"/>
+          <path d="m9.5 13.5 2.5-2.5 2.5 2.5"/>
+        </svg>
+        <span>Mở bản riêng</span>
+      </button>
     </div>
     <p id="file-status">Chưa nối với file nào.</p>
     <!-- Ô chọn file ẩn, dùng cho trình duyệt không hỗ trợ cách mở file mới -->
@@ -52,6 +81,8 @@
     <button id="panel-btn" class="panel-btn" title="Mở lịch các ngày">📅 Lịch</button>
     <!-- Nút mở đồng hồ Pomodoro (góc trên bên phải). Khi đồng hồ chạy, nút hiện số phút còn lại -->
     <button id="pomo-btn" class="panel-btn pomo-btn" title="Mở đồng hồ Pomodoro">⏱ Pomodoro</button>
+    <!-- Nút mở mục Cài đặt (góc trên cùng bên phải) -->
+    <button id="setup-btn" class="panel-btn setup-btn" title="Cài đặt: loại nhiệm vụ và thứ tự ưu tiên">⚙️</button>
 
     <h1>📝 Việc cần làm</h1>
 
@@ -64,7 +95,15 @@
     <!-- Ô sổ xuống chọn ngày để xem lại, và nút Lưu -->
     <div class="day-bar">
       <select id="day-select" title="Chọn ngày để xem lại"></select>
-      <button id="save-btn">💾 Lưu</button>
+      <!-- Nút Lưu: biểu tượng vẽ bằng <svg> (đĩa lưu nét mảnh) -->
+      <button id="save-btn" title="Lưu ngay">
+        <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M5 3h11l3 3v13a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z"/>
+          <path d="M8 3v5h7V3"/>
+          <rect x="8" y="13" width="8" height="5" rx="1"/>
+        </svg>
+        <span id="save-label">Lưu</span>
+      </button>
     </div>
 
     <!-- Chuyển các việc đã tích ở cột "Chuyển" sang ngày khác -->
@@ -81,6 +120,12 @@
       <button class="filter-btn" data-filter="done">Đã xong</button>
     </div>
 
+    <!-- Dòng báo đang lọc theo tag (chọn tag ở panel Lịch). Lúc đầu ẩn -->
+    <p id="tag-filter-note" hidden>
+      <span id="tag-filter-text"></span>
+      <button id="tag-filter-clear" title="Bỏ lọc tag">✕ Bỏ lọc</button>
+    </p>
+
     <!-- Dòng tiêu đề các cột. Ẩn khi danh sách trống -->
     <div id="list-head">
       <span class="head-text">Việc</span>
@@ -88,7 +133,6 @@
       <span class="time">Bắt đầu</span>
       <span class="time">Kết thúc</span>
       <span class="deadline">Hạn</span>
-      <span class="bell-gap"></span>
       <span class="move-col">Chuyển</span>
       <span class="head-gap"></span>
     </div>
@@ -172,6 +216,28 @@
     <textarea id="detail-note" rows="5" placeholder="Ghi chú, đường link, việc cần nhớ..."></textarea>
 
     <p id="detail-lock" class="detail-lock" hidden>🔒 Việc đã xong: chỉ sửa được ghi chú.</p>
+  </dialog>
+
+  <!-- ===== KHUNG CÀI ĐẶT (bấm nút ⚙️) ===== -->
+  <dialog id="setup-dialog">
+    <div class="panel-head">
+      <h2>⚙️ Cài đặt</h2>
+      <button id="setup-close" class="panel-close" title="Đóng">✕</button>
+    </div>
+
+    <p class="detail-label">Loại nhiệm vụ và thứ tự ưu tiên</p>
+    <p class="setup-hint">
+      Loại ở <b>trên cùng</b> được ưu tiên nhất. Bấm ▲ ▼ để đổi thứ tự.
+      Ô ⏰ = số phút <b>trước hạn</b> thì chuông nháy đỏ (0 = tới hạn mới nháy).
+    </p>
+    <!-- Danh sách loại. JavaScript sẽ vẽ vào đây -->
+    <ol id="cat-list" class="cat-list"></ol>
+
+    <!-- Thêm loại mới -->
+    <form id="cat-form" class="cat-form">
+      <input type="text" id="cat-name" maxlength="30" placeholder="Tên loại mới, ví dụ: 🛒 Mua sắm">
+      <button type="submit">Thêm loại</button>
+    </form>
   </dialog>
 
   <!-- Nối "bộ não" JavaScript. Đặt cuối để các phần tử ở trên đã có sẵn -->
