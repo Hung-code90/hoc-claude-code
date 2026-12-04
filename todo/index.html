@@ -192,6 +192,20 @@
 
   </div><!-- hết .layout -->
 
+  <!-- ===== TỜ GHI CHÚ VIỆC GẤP =====
+       Chỉ hiện khi thu nhỏ cửa sổ (dưới 1000px). Lúc đó trang chỉ còn tờ ghi chú này,
+       liệt kê các việc HÔM NAY chưa xong mà sắp tới hạn hoặc đã quá hạn. JavaScript sẽ vẽ vào đây -->
+  <section id="note-view" class="note-view">
+    <div class="note-head">
+      <h2>📌 Việc gấp</h2>
+      <span id="note-clock" class="note-clock"></span>
+    </div>
+    <p id="note-sub" class="note-sub"></p>
+    <ul id="note-list" class="note-list"></ul>
+    <p id="note-empty" class="note-empty" hidden>🎉 Không có việc nào sắp tới hạn.</p>
+    <p id="note-foot" class="note-foot"></p>
+  </section>
+
   <!-- ===== KHUNG CHI TIẾT CÔNG VIỆC (hiện ra khi bấm vào tên một việc) =====
        Thẻ <dialog> là "hộp thoại" có sẵn của trình duyệt, không cần thư viện -->
   <dialog id="detail-dialog">

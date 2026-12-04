@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `pomodoro/style.css`: màu nền theo chế độ, chữ to, khung giữa màn hình.
 - `pomodoro/script.js`: đếm ngược, đổi chế độ, tiếng bíp, nghỉ dài sau 4 phiên, cài số phút.
 - `todo/index.html`: bố cục 3 cột `.layout` = `#side-panel` (Lịch) | `main.card` (việc cần làm) | `#pomo-panel` (Pomodoro).
-- `todo/style.css`: trang trí; cột rộng cố định; chuông nháy đỏ; thu gọn khi < 720px; 2 panel bên rộng 280px bằng nhau; ≥ 1360px thì Lịch dính liền khung việc (cùng chiều cao, `clip-path` cắt bóng chỗ nối), < 1360px thì thành ngăn kéo trượt ra 2 bên.
+- `todo/style.css`: trang trí; cột rộng cố định; chuông nháy đỏ; thu gọn khi < 720px; 3 cỡ: ≥ 1360px = Lịch dính liền khung việc + cột Pomodoro; 1000–1359px = Lịch vẫn dính liền, Pomodoro thành ngăn kéo bên phải; < 1000px = chỉ hiện tờ ghi chú việc gấp `#note-view`.
 - `todo/script.js`: thêm/tích/xóa, loại + ưu tiên, giờ, hạn chót, theo ngày, tag + ghi chú (khung chi tiết), loại sửa được (`categories`, mục ⚙️ Cài đặt), lọc theo tag, localStorage + file mặc định tự lưu (tay cầm cất trong IndexedDB) + bản riêng; file `{ app, version: 2, savedAt, categories, todos }`, lịch tháng, đồng hồ Pomodoro (biến/hàm có tiền tố `pomo`).
 - `todo/icon.png`, `todo/icon.ico`: biểu tượng ứng dụng (ô vuông tím xanh + dấu tích trắng), vẽ bằng Python thuần.
 - `todo/cai-dat-ung-dung.bat` → chạy `cai-dat-ung-dung.ps1`: tạo lối tắt "Việc cần làm" (Desktop + Start) mở `index.html` bằng Edge `--app` (cửa sổ riêng như ứng dụng).
@@ -44,6 +44,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Khung trình duyệt của app có thể bị xóa sạch `localStorage` khi khởi động lại → dữ liệu thật nằm ở trình duyệt tôi tự mở, không phải ở khung này. Muốn giữ lâu dài thì dùng file `todo-data.json`.
 - Khung trình duyệt của app không có `showSaveFilePicker` → chỉ thử được cách dự phòng (tải về / chọn file). Tự lưu vào file chỉ chạy trên Chrome / Edge thật. Thử logic file mặc định bằng tay cầm giả (`getFile`, `createWritable`).
 - Tạo lối tắt bằng `WScript.Shell` với tên có dấu báo "Unable to save shortcut" → lưu tên không dấu rồi `Move-Item` đổi tên. Tệp `.ps1` có chữ Việt phải lưu UTF-8 có BOM.
+- Ngăn kéo `position: fixed` (top 0, bottom 0) bị ngắn lại vì còn `align-self: flex-start` (phần tử fixed trong flex vẫn nghe align-self) → chỉ đặt align-self ở cỡ ≥ 1360px.
+- Khung việc không co lại khi cửa sổ hẹp (tràn ngang) → `.layout { max-width: 100% }` + `.card { min-width: 0 }`.
 - Thêm nút vào góc phải khung làm nút đè lên tiêu đề trên điện thoại → `@media (max-width: 560px)` đẩy `h1` xuống.
 
 ## Tiến độ
@@ -63,10 +65,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Todo: lịch tự hiện khi mở trang (màn hình ≥ 1360px), nút 📅 để ẩn. Danh sách tag dưới lịch có số đếm, bấm để lọc (`tagFilter`), việc mới thêm khi đang lọc tự mang tag đó. Nút ⚙️ (góc phải) mở `#setup-dialog`: thêm/sửa/xóa loại, ▲▼ đổi ưu tiên (thứ tự mảng = ưu tiên), ⏰ phút báo trước. File mặc định: chọn 1 lần, tự lưu liên tục, mở trang đọc trước tiên (chưa có quyền thì bấm 1 nút cho phép). "Lưu bản riêng" / "Mở bản riêng" với biểu tượng SVG.
 - Todo: giao diện mới — nền trang sáng `#eef0f8`, bóng nhẹ; Lịch + khung việc liền 1 khối (màn hình rộng); dòng việc cao hơn (padding 14px); chuông thành nhãn "🔔 giờ" dưới tên việc (bỏ cột chuông); nút Lưu có biểu tượng SVG, bấm thì xanh lá "Đã lưu ✓".
 - Todo: đóng gói như ứng dụng desktop: biểu tượng riêng + lối tắt Edge chế độ ứng dụng (Edge là trình duyệt mặc định, dữ liệu thật ở đó). Đã tạo lối tắt trên máy.
+- Todo: 3 cỡ cửa sổ (Lịch không còn đè lên khung việc). Cửa sổ < 1000px: tờ ghi chú "📌 Việc gấp" — việc hôm nay chưa xong còn dưới `URGENT_MINUTES` (60) phút tới hạn hoặc quá hạn (đỏ nháy), tích xong được, bấm tên mở chi tiết, tự cập nhật mỗi 10 giây. `isDrawerMode()` giờ chỉ dùng cho Pomodoro.
 
 **Việc tiếp theo**
 - Thử file mặc định (chọn, tự lưu, mở lại trang tự đọc) và Lưu/Mở bản riêng trên Chrome hoặc Edge thật (khung trình duyệt của app không thử được).
-- Màn hình điện thoại (375px): cột tên việc bị ép còn 1 chữ mỗi dòng vì các cột cố định quá rộng.
 - Kiểm tra lại chuông tự chuyển sang nháy đỏ khi tới giờ hạn (chưa ai ngồi chờ thử).
 - Làm rõ quy ước "chỉ 1 file HTML": giữ 3 tệp như hiện tại hay gộp CSS/JS vào `index.html`.
 - Gợi ý: lưu cài đặt số phút Pomodoro vào localStorage; đưa trang lên mạng (Netlify Drop / Artifact).

@@ -124,6 +124,14 @@ const catListEl   = document.getElementById('cat-list');
 const catForm     = document.getElementById('cat-form');
 const catName     = document.getElementById('cat-name');
 
+// Tờ ghi chú việc gấp (chỉ hiện khi thu nhỏ cửa sổ)
+const noteClockEl = document.getElementById('note-clock');
+const noteSubEl   = document.getElementById('note-sub');
+const noteListEl  = document.getElementById('note-list');
+const noteEmptyEl = document.getElementById('note-empty');
+const noteFootEl  = document.getElementById('note-foot');
+const URGENT_MINUTES = 60;   // còn dưới bấy nhiêu phút tới hạn thì coi là việc GẤP
+
 // Các phần tử của panel đồng hồ Pomodoro
 const pomoBtn        = document.getElementById('pomo-btn');
 const pomoPanel      = document.getElementById('pomo-panel');
@@ -925,6 +933,80 @@ function addCategory(label) {
   afterCategoryChange();
 }
 
+// ----- GHI CHÚ VIỆC GẤP (cửa sổ nhỏ dưới 1000px) -----
+
+// Đổi số phút thành chữ dễ đọc. Ví dụ: 25 -> "25 phút", 90 -> "1 giờ 30 phút"
+function formatMinutes(minutes) {
+  if (minutes < 60) return minutes + ' phút';
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  return h + ' giờ' + (m > 0 ? ' ' + m + ' phút' : '');
+}
+
+// Lấy các việc gấp: việc HÔM NAY, chưa xong, có hạn, và
+// còn dưới URGENT_MINUTES phút (hoặc dưới số phút báo trước của loại, nếu lớn hơn) hoặc đã quá hạn.
+// Xếp việc tới hạn sớm nhất lên trên
+function urgentTodos() {
+  const now = Date.now();
+  return todosOfDate(dateKey(now)).filter(function (todo) {
+    if (todo.done || !todo.deadline) return false;
+    const limit = Math.max(URGENT_MINUTES, warnMinutesOf(todo)) * 60 * 1000;
+    return deadlineTime(todo) - now <= limit;
+  }).sort(function (a, b) {
+    return deadlineTime(a) - deadlineTime(b);
+  });
+}
+
+// Vẽ tờ ghi chú
+function renderNote() {
+  const now = Date.now();
+  const list = urgentTodos();
+
+  noteClockEl.textContent = formatClock(now);
+  noteSubEl.textContent = 'Việc hôm nay còn dưới ' + URGENT_MINUTES + ' phút tới hạn hoặc đã quá hạn';
+  noteListEl.innerHTML = '';
+  noteEmptyEl.hidden = list.length > 0;
+
+  list.forEach(function (todo) {
+    const li = document.createElement('li');
+    const minutesLeft = Math.round((deadlineTime(todo) - now) / 60000);   // âm = đã quá hạn
+    const late = minutesLeft < 0;
+    if (late) li.classList.add('late');
+
+    // Ô tích tròn: tích là xong (vẫn hỏi lại như ở danh sách chính)
+    const checkbox = document.createElement('input');
+    checkbox.type = 'checkbox';
+    checkbox.className = 'done-check';
+    checkbox.title = 'Tích khi làm xong';
+    checkbox.addEventListener('change', function () {
+      completeTodo(todo.id, checkbox);
+    });
+
+    // Tên việc + dòng nhỏ: "🔔 16:00 · còn 25 phút". Bấm vào thì mở khung chi tiết
+    const body = document.createElement('div');
+    body.className = 'note-body';
+    body.title = 'Bấm để xem chi tiết';
+    body.addEventListener('click', function () {
+      openDetail(todo.id);
+    });
+    const title = document.createElement('span');
+    title.className = 'note-title';
+    title.textContent = todo.text;
+    const info = document.createElement('span');
+    info.className = 'note-info';
+    info.textContent = '🔔 ' + todo.deadline + ' · ' +
+      (late ? 'quá hạn ' + formatMinutes(-minutesLeft) : 'còn ' + formatMinutes(minutesLeft));
+    body.append(title, info);
+
+    li.append(checkbox, body);
+    noteListEl.append(li);
+  });
+
+  // Dòng cuối: hôm nay còn bao nhiêu việc, và nhắc cách xem đầy đủ
+  const left = countDone(todosOfDate(dateKey(now))).left;
+  noteFootEl.textContent = 'Hôm nay còn ' + left + ' việc chưa xong · Phóng to cửa sổ để xem đầy đủ';
+}
+
 // Kiểm tra tất cả chuông trên trang: quá hạn mà chưa xong thì nháy đỏ
 // Hàm này chạy sau mỗi lần vẽ, và tự chạy lại mỗi 10 giây (xem BƯỚC 7)
 function updateBells() {
@@ -956,9 +1038,11 @@ function updateBells() {
 
 // ----- SIDE PANEL "LỊCH CÁC NGÀY" -----
 
-// Màn hình có đủ rộng để xếp 3 cột cạnh nhau không?
-// Không đủ (dưới 1360px) thì 2 panel trượt ra đè lên mép màn hình (gọi là "ngăn kéo")
-// Con số 1359 phải giống với @media (max-width: 1359px) trong style.css
+// Giao diện có 3 cỡ, tùy độ rộng cửa sổ (các con số phải giống @media trong style.css):
+//   1. Từ 1360px : 3 cột  Lịch | Việc cần làm | Pomodoro
+//   2. 1000-1359px: Lịch dính liền khung việc, Pomodoro trượt ra bên phải (gọi là "ngăn kéo")
+//   3. Dưới 1000px: chỉ hiện tờ GHI CHÚ các việc gấp sắp tới hạn (xem phần GHI CHÚ VIỆC GẤP)
+// Hàm này cho biết Pomodoro có đang là ngăn kéo không
 function isDrawerMode() {
   return window.matchMedia('(max-width: 1359px)').matches;
 }
@@ -968,7 +1052,6 @@ function openPanel() {
   // Lịch nhảy về tháng của ngày đang xem
   calYear  = Number(selectedDate.slice(0, 4));
   calMonth = Number(selectedDate.slice(5, 7)) - 1;
-  if (isDrawerMode()) closePomo();   // màn hình hẹp: mở Lịch thì đóng Pomodoro cho khỏi đè nhau
   sidePanel.hidden = false;
   renderPanel();
 }
@@ -982,8 +1065,6 @@ function closePanel() {
 function selectDate(key) {
   selectedDate = key;
   render();
-  // Màn hình hẹp: panel che mất danh sách, nên đóng lại cho bạn thấy việc của ngày vừa chọn
-  if (isDrawerMode()) closePanel();
 }
 
 // Vẽ lại cả panel (chỉ khi panel đang mở)
@@ -1032,7 +1113,6 @@ function renderTagList() {
 function selectTag(key) {
   tagFilter = (tagFilter === key) ? null : key;
   render();
-  if (isDrawerMode()) closePanel();   // màn hình hẹp: đóng ngăn kéo cho thấy danh sách
 }
 
 // Lấy chữ của một tag. Ví dụ: 'important' -> '⭐ Quan trọng'
@@ -1177,7 +1257,6 @@ function createDayItem(key) {
 
 // Mở / đóng panel Pomodoro. Đóng panel thì đồng hồ VẪN CHẠY, nút ⏱ trên khung hiện số phút còn lại
 function openPomo() {
-  if (isDrawerMode()) closePanel();   // màn hình hẹp: mở Pomodoro thì đóng Lịch
   pomoPanel.hidden = false;
 }
 function closePomo() {
@@ -1453,6 +1532,9 @@ function render() {
   calYear  = Number(selectedDate.slice(0, 4));
   calMonth = Number(selectedDate.slice(5, 7)) - 1;
   renderPanel();
+
+  // Vẽ lại tờ ghi chú việc gấp (dùng khi cửa sổ thu nhỏ)
+  renderNote();
 }
 
 // ================================================
@@ -1790,9 +1872,8 @@ load();
 render();
 pomoRender();   // vẽ đồng hồ lần đầu (25:00)
 
-// Lịch luôn hiện cạnh danh sách việc (bấm nút 📅 Lịch để ẩn).
-// Màn hình hẹp thì lịch là ngăn kéo đè lên danh sách, nên để đóng, bấm nút mới mở
-if (!isDrawerMode()) openPanel();
+// Lịch luôn hiện, dính liền danh sách việc (bấm nút 📅 Lịch để ẩn)
+openPanel();
 
 // Tìm và đọc file mặc định TRƯỚC TIÊN (nếu đã chọn từ lần trước)
 initDefaultFile();
@@ -1800,3 +1881,4 @@ initDefaultFile();
 // Cứ 10 giây kiểm tra chuông một lần, để tới hạn là chuông tự nháy đỏ
 // mà không cần tải lại trang
 setInterval(updateBells, 10000);
+setInterval(renderNote, 10000);   // tờ ghi chú cũng tự cập nhật số phút còn lại

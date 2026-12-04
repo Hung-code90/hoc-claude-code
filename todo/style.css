@@ -189,7 +189,8 @@ button {
 }
 /* Ô tích hoàn thành HÌNH TRÒN.
    appearance: none = bỏ kiểu ô vuông có sẵn của trình duyệt, rồi tự vẽ hình tròn */
-#todo-list input.done-check {
+#todo-list input.done-check,
+.note-list input.done-check {
   appearance: none;
   -webkit-appearance: none;
   width: 20px;
@@ -202,14 +203,17 @@ button {
   display: grid;
   place-content: center;          /* đặt dấu ✓ vào chính giữa */
 }
-#todo-list input.done-check:hover:not(:disabled) {
+#todo-list input.done-check:hover:not(:disabled),
+.note-list input.done-check:hover:not(:disabled) {
   border-color: #3a9d6b;          /* rê chuột vào: viền xanh lá */
 }
-#todo-list input.done-check:checked {
+#todo-list input.done-check:checked,
+.note-list input.done-check:checked {
   background: #3a9d6b;            /* đã xong: tròn đặc màu xanh lá */
   border-color: #3a9d6b;
 }
-#todo-list input.done-check:checked::before {
+#todo-list input.done-check:checked::before,
+.note-list input.done-check:checked::before {
   content: '✓';                   /* dấu tích trắng bên trong */
   color: white;
   font-size: 13px;
@@ -498,23 +502,18 @@ input.deadline:focus {
   overflow-y: auto;               /* nội dung dài thì tự cuộn bên trong panel */
 }
 
-/* Màn hình chưa đủ rộng cho 3 cột (dưới 1360px):
-   panel trượt ra đè lên mép màn hình: Lịch bên trái, Pomodoro bên phải */
+/* CỬA SỔ VỪA (dưới 1360px): không đủ chỗ cho cột Pomodoro,
+   nên Pomodoro trượt ra đè lên mép phải màn hình (gọi là "ngăn kéo").
+   Lịch thì vẫn dính liền khung việc (xem phần CỬA SỔ VỪA và RỘNG ở cuối tệp) */
 @media (max-width: 1359px) {
-  .side-panel {
+  #pomo-panel {
     position: fixed;
     top: 0;
     bottom: 0;
+    right: 0;
     max-height: none;
     border-radius: 0;
     z-index: 10;                  /* nằm đè lên trên các thứ khác */
-  }
-  #side-panel {
-    left: 0;
-    box-shadow: 4px 0 20px rgba(0, 0, 0, 0.25);
-  }
-  #pomo-panel {
-    right: 0;
     box-shadow: -4px 0 20px rgba(0, 0, 0, 0.25);
   }
 }
@@ -1102,16 +1101,18 @@ input.deadline:focus {
 }
 
 /* =========================================================
-   MÀN HÌNH RỘNG (từ 1360px): LỊCH và KHUNG VIỆC LIỀN NHAU thành 1 khối,
+   CỬA SỔ VỪA và RỘNG (từ 1000px): LỊCH và KHUNG VIỆC LIỀN NHAU thành 1 khối,
    giống một cửa sổ ứng dụng: cột lịch nền xám nhạt bên trái, việc nền trắng bên phải.
-   Panel Pomodoro vẫn tách riêng như cũ.
+   Từ 1360px thì Pomodoro thành cột thứ 3 bên phải; dưới 1360px thì Pomodoro trượt ra.
    ========================================================= */
-@media (min-width: 1360px) {
-  .layout {
-    align-items: stretch;         /* lịch và khung việc cao bằng nhau */
+@media (min-width: 1000px) {
+  .card {
+    min-width: 0;                 /* cửa sổ hơi hẹp thì khung việc được co lại một chút */
   }
-  #pomo-panel {
-    align-self: flex-start;       /* Pomodoro giữ chiều cao riêng, không kéo dài theo */
+  .layout {
+    max-width: 100%;              /* bố cục không rộng hơn cửa sổ, nên khung việc phải co lại */
+    box-sizing: border-box;
+    align-items: stretch;         /* lịch và khung việc cao bằng nhau */
   }
   #side-panel {
     margin-right: -16px;          /* bỏ khoảng hở 16px để dính sát khung việc */
@@ -1140,4 +1141,127 @@ input.deadline:focus {
     border-color: #5b6ee1;
     background: #eef0ff;
   }
+}
+
+/* Cửa sổ vừa mà hơi chật (1000-1199px): bớt lề trong khung việc để cột tên việc rộng hơn */
+@media (min-width: 1000px) and (max-width: 1199px) {
+  .card {
+    padding: 24px 16px;
+  }
+  .panel-btn {
+    left: 16px;
+  }
+  .pomo-btn {
+    left: auto;
+    right: 60px;
+  }
+  .setup-btn {
+    left: auto;
+    right: 16px;
+  }
+}
+
+/* Cửa sổ rộng (từ 1360px): cột Pomodoro giữ chiều cao riêng, không kéo dài theo khối Lịch + việc.
+   (Chỉ đặt ở cỡ này, vì dưới 1360px Pomodoro là ngăn kéo cao hết màn hình) */
+@media (min-width: 1360px) {
+  #pomo-panel {
+    align-self: flex-start;
+  }
+}
+
+/* =========================================================
+   CỬA SỔ NHỎ (dưới 1000px): chỉ còn TỜ GHI CHÚ VIỆC GẤP
+   ========================================================= */
+.note-view {
+  display: none;                  /* cửa sổ lớn thì ẩn */
+}
+@media (max-width: 999px) {
+  body {
+    padding: 12px;
+  }
+  .layout {
+    display: none;                /* ẩn cả Lịch, danh sách việc và Pomodoro */
+  }
+  .note-view {
+    display: block;
+    width: 100%;
+    max-width: 460px;
+    box-sizing: border-box;
+    padding: 18px 18px 14px;
+    background: white;
+    border-radius: 16px;
+    border-top: 5px solid #5b6ee1;   /* viền trên màu tím xanh như mép tờ giấy ghi chú */
+    box-shadow: 0 6px 24px rgba(40, 50, 110, 0.10);
+  }
+}
+.note-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.note-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+.note-clock {                     /* giờ hiện tại ở góc phải */
+  font-size: 15px;
+  font-weight: bold;
+  color: #5b6ee1;
+}
+.note-sub {
+  margin: 4px 0 10px;
+  font-size: 12px;
+  color: #999;
+}
+.note-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.note-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 4px;
+  border-bottom: 1px solid #eee;
+}
+.note-body {
+  flex: 1;
+  min-width: 0;
+  cursor: pointer;
+  word-break: break-word;
+}
+.note-body:hover .note-title {
+  color: #5b6ee1;
+}
+.note-title {
+  display: block;
+  font-size: 15px;
+}
+.note-info {                      /* dòng nhỏ: giờ hạn và số phút còn lại */
+  display: inline-block;
+  margin-top: 3px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: #f1f2f7;
+  color: #777;
+  font-size: 12px;
+  line-height: 20px;
+}
+.note-list li.late .note-info {   /* đã quá hạn: nhãn đỏ nháy */
+  background: #d9534f;
+  color: white;
+  font-weight: bold;
+  animation: blink 1s infinite;
+}
+.note-empty {
+  margin: 18px 0;
+  text-align: center;
+  color: #3a9d6b;
+}
+.note-foot {
+  margin: 12px 0 0;
+  font-size: 12px;
+  color: #999;
+  text-align: center;
 }
