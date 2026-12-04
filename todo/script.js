@@ -849,6 +849,10 @@ async function syncUrl() {
 }
 
 // ----- Nghe thay đổi trực tiếp (EventSource = đường nghe một chiều, có sẵn trong trình duyệt) -----
+let syncConnectCount = 0;   // đếm số lần nối, để lần nối cũ (đang chờ dở) biết mình đã bị thay và tự bỏ
+let syncLastEventAt = 0;    // lúc nhận tin gần nhất từ kho (kể cả tin "keep-alive" Firebase gửi ~30 giây/lần)
+let syncRenewTimer = null;  // hẹn giờ nối lại trước khi "vé vào kho" hết hạn
+
 async function syncConnect() {
   syncDisconnect();
   if (!syncConfigured() || !syncAuth) return;
@@ -856,25 +860,39 @@ async function syncConnect() {
     syncSetStatus('📴 Mất mạng. Thay đổi được giữ lại, có mạng sẽ tự gửi.');
     return;
   }
+  const myCount = ++syncConnectCount;
   syncSetStatus('⏳ Đang nối với kho đồng bộ...');
   let url;
   try {
     url = await syncUrl();
   } catch (error) {
+    if (myCount !== syncConnectCount) return;
     syncHandleError(error);
+    // Chưa nối được (ví dụ vừa mở khóa điện thoại, mạng chưa kịp lên): 10 giây sau thử lại
+    if (syncAuth) syncRetryTimer = setTimeout(syncConnect, 10000);
     return;
   }
+  if (myCount !== syncConnectCount) return;   // trong lúc chờ đã có lần nối mới hơn: bỏ lần này
   const stream = new EventSource(url);
   syncStream = stream;
+  syncLastEventAt = Date.now();
+  // Nối lại 1 lần trước khi vé hết hạn (vé sống 1 giờ), khỏi chờ kho tự đóng đường nghe
+  syncRenewTimer = setTimeout(syncConnect, Math.max(60000, syncTokenExpires - Date.now()));
 
   // Firebase gửi 2 loại tin: "put" (thay cả một chỗ) và "patch" (sửa vài ô trong một chỗ)
   stream.addEventListener('put', function (event) {
+    syncLastEventAt = Date.now();
     const message = JSON.parse(event.data);
     syncHandleChange(message.path, message.data, 'put');
   });
   stream.addEventListener('patch', function (event) {
+    syncLastEventAt = Date.now();
     const message = JSON.parse(event.data);
     syncHandleChange(message.path, message.data, 'patch');
+  });
+  // Tin "vẫn còn sống" (không có dữ liệu): chỉ ghi lại giờ để biết đường nghe chưa đứt
+  stream.addEventListener('keep-alive', function () {
+    syncLastEventAt = Date.now();
   });
   // Vé hết hạn: xin vé mới rồi nối lại
   stream.addEventListener('auth_revoked', function () {
@@ -897,9 +915,22 @@ async function syncConnect() {
 
 function syncDisconnect() {
   clearTimeout(syncRetryTimer);
+  clearTimeout(syncRenewTimer);
+  syncRetryTimer = null;
   if (syncStream) {
     syncStream.close();
     syncStream = null;
+  }
+}
+
+// "Người canh": cứ 20 giây xem đường nghe còn sống không. Quá 75 giây không có tin nào
+// (Firebase gửi keep-alive khoảng 30 giây/lần) thì coi như đã đứt im lặng -> nối lại.
+// Hay gặp khi điện thoại tắt màn hình / chuyển app khác rồi mở lại.
+function syncWatchdog() {
+  if (!syncConfigured() || !syncAuth || !navigator.onLine || document.hidden) return;
+  if (syncRetryTimer && !syncStream) return;   // đang chờ thử lại rồi
+  if (!syncStream || syncStream.readyState === 2 || Date.now() - syncLastEventAt > 75000) {
+    syncConnect();
   }
 }
 
@@ -2886,6 +2917,12 @@ syncLogoutBtn.addEventListener('click', function () {
 });
 // Có mạng lại: nối kho và gửi các thay đổi đang chờ. Mất mạng: báo cho biết
 window.addEventListener('online', syncConnect);
+// Mở lại app (sau khi tắt màn hình / chuyển app khác): nối lại kho để nhận ngay mọi thay đổi đã bỏ lỡ
+// và gửi các thay đổi đang chờ. Firebase gửi lại toàn bộ kho, trộn theo luật "mới hơn thắng"
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden) syncConnect();
+});
+setInterval(syncWatchdog, 20000);   // người canh đường nghe (xem syncWatchdog)
 window.addEventListener('offline', function () {
   syncSetStatus('📴 Mất mạng. Thay đổi được giữ lại, có mạng sẽ tự gửi.');
 });
