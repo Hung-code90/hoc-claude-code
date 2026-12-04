@@ -15,7 +15,7 @@ body {
 /* ===== Khung trắng ở giữa ===== */
 .card {
   background: white;
-  width: 660px;                   /* rộng hơn để có chỗ cho cột Loại, Hạn và chuông */
+  width: 720px;                   /* rộng hơn để có chỗ cho cột Loại, Hạn, chuông và Chuyển */
   max-width: 92vw;                /* màn hình nhỏ thì co lại */
   padding: 28px 32px;
   border-radius: 16px;
@@ -267,6 +267,22 @@ input.deadline:focus {
   50% { opacity: 0.15; }
 }
 
+/* ===== Cột Chuyển (ô tích chọn việc để chuyển ngày) ===== */
+.move-col {
+  width: 44px;
+  flex-shrink: 0;
+  text-align: center;
+}
+.move-check {
+  accent-color: #5b6ee1;          /* màu tím xanh, khác ô tích hoàn thành */
+}
+
+/* Ô bị khóa (việc đã xong): hiện biểu tượng cấm khi rê chuột */
+#todo-list input:disabled,
+#todo-list select:disabled {
+  cursor: not-allowed;
+}
+
 /* Dòng tiêu đề các cột */
 #list-head {
   display: flex;
@@ -323,6 +339,10 @@ input.deadline:focus {
   }
   .deadline {
     width: 88px;
+  }
+  .move-col {
+    width: 36px;
+    font-size: 11px;
   }
   .head-gap,
   .delete-btn {

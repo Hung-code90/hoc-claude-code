@@ -38,6 +38,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Gọi `render()` khi đang chỉnh ô giờ thì mất con trỏ → `setDeadline()` chỉ lưu và cập nhật chuông.
 - Việc cũ trong localStorage thiếu trường mới → luôn có giá trị dự phòng (`getDate()`, `todo.category || DEFAULT_CATEGORY`).
 - Thử nghiệm làm mất việc thật của tôi → sao lưu `localStorage.getItem('todos')` trước, thử xong trả lại.
+- Khung trình duyệt của app có thể bị xóa sạch `localStorage` khi khởi động lại → dữ liệu thật nằm ở trình duyệt tôi tự mở, không phải ở khung này.
 
 ## Tiến độ
 **Đã làm hôm nay (02/12/2026)**
@@ -46,8 +47,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Git: khởi tạo, khai báo tên và email, có `.gitignore`, đã commit đến "Viết lại CLAUDE.md theo 5 mục".
 - CLAUDE.md viết lại theo 5 mục.
 
+**04/12/2026**
+- Đã xóa dòng thừa `3:28 PM 12/2/2026` trong `pomodoro/index.html`.
+- Todo: việc đã tích xong bị khóa (không bỏ tích, không đổi Loại và Hạn; tích thì hỏi lại bằng `confirm`). Thêm cột "Chuyển" có ô tích tím xanh riêng (`moveSelection`, không lưu). Nút ➡️ Chuyển chỉ chuyển các việc đã chọn. Khung rộng 720px.
+
 **Việc tiếp theo**
-- Xóa dòng thừa `3:28 PM 12/2/2026` ở dòng 24 của `pomodoro/index.html` (vẫn còn).
 - Kiểm tra lại chuông tự chuyển sang nháy đỏ khi tới giờ hạn (chưa ai ngồi chờ thử).
 - Làm rõ quy ước "chỉ 1 file HTML": giữ 3 tệp như hiện tại hay gộp CSS/JS vào `index.html`.
-- Gợi ý: nút chuyển riêng từng việc; lưu cài đặt số phút Pomodoro vào localStorage; đưa trang lên mạng (Netlify Drop / Artifact).
+- Gợi ý: lưu cài đặt số phút Pomodoro vào localStorage; đưa trang lên mạng (Netlify Drop / Artifact).

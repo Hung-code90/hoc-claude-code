@@ -30,6 +30,7 @@ const DEFAULT_CATEGORY = 'other';   // việc mới thêm sẽ mang loại này
 let todos = [];         // danh sách việc
 let filter = 'all';     // đang lọc kiểu nào: 'all' | 'active' | 'done'
 let selectedDate = dateKey(Date.now());   // ngày đang xem, mở trang thì là hôm nay
+let moveSelection = [];   // id các việc đang được tích ở cột "Chuyển" (không lưu lại)
 
 // ================================================
 // BƯỚC 2: Lấy các phần tử trên trang
@@ -294,13 +295,19 @@ function render() {
     const li = document.createElement('li');      // tạo dòng mới
     if (todo.done) li.classList.add('done');      // đã xong thì gắn class "done" để CSS gạch ngang
 
-    // Ô tích
+    // Ô tích hoàn thành. Đã tích rồi thì khóa lại, không bỏ tích được
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
     checkbox.checked = todo.done;
-    checkbox.addEventListener('change', function () {
-      toggleTodo(todo.id);
-    });
+    if (todo.done) {
+      checkbox.disabled = true;
+      checkbox.title = 'Đã hoàn thành, không thể bỏ tích';
+    } else {
+      checkbox.title = 'Tích khi làm xong (tích rồi sẽ không bỏ được)';
+      checkbox.addEventListener('change', function () {
+        completeTodo(todo.id, checkbox);
+      });
+    }
 
     // Chữ nội dung. Dùng textContent để chữ người dùng gõ luôn hiện đúng là chữ
     const text = document.createElement('span');
@@ -328,8 +335,15 @@ function render() {
     const bell     = createBell(todo);
     const deadline = createDeadlineInput(todo, bell);
 
-    // Lắp 8 phần vào dòng, rồi lắp dòng vào danh sách
-    li.append(checkbox, text, category, start, end, deadline, bell, del);
+    // Việc đã xong: khóa ô Loại và ô Hạn, không cho sửa nữa
+    category.disabled = todo.done;
+    deadline.disabled = todo.done;
+
+    // Ô tích chọn để chuyển ngày (chỉ việc chưa xong mới có)
+    const moveCell = createMoveCell(todo);
+
+    // Lắp 9 phần vào dòng, rồi lắp dòng vào danh sách
+    li.append(checkbox, text, category, start, end, deadline, bell, moveCell, del);
     listEl.append(li);
   });
 
@@ -359,7 +373,13 @@ function render() {
     moveDate.value = nextDay(selectedDate);
     moveDate.dataset.forDate = selectedDate;   // ghi nhớ đã điền cho ngày nào
   }
-  moveBtn.disabled = left === 0;   // không còn việc chưa xong thì khóa nút
+
+  // Chỉ giữ lại những việc được chọn mà vẫn thuộc ngày này và chưa xong
+  // (đổi ngày đang xem, hoặc việc vừa được tích xong, thì tự bỏ chọn)
+  moveSelection = moveSelection.filter(function (id) {
+    return dayTodos.some(function (todo) { return todo.id === id && !todo.done; });
+  });
+  updateMoveButton();
 
   // Tô đậm nút lọc đang chọn
   filterBtns.forEach(function (btn) {
@@ -388,23 +408,57 @@ function addTodo(text) {
   render();
 }
 
-// Đổi trạng thái xong / chưa xong
-function toggleTodo(id) {
-  todos.forEach(function (todo) {
-    if (todo.id === id) {
-      todo.done = !todo.done;   // dấu ! nghĩa là "ngược lại": true <-> false
-      // Vừa tích xong -> ghi giờ kết thúc. Bỏ tích -> xóa giờ kết thúc
-      todo.finishedAt = todo.done ? Date.now() : null;
-    }
-  });
+// Đánh dấu một việc là đã xong. CHỈ đi một chiều: chưa xong -> xong
+// Hỏi lại trước, vì tích rồi sẽ không bỏ tích được nữa
+function completeTodo(id, checkbox) {
+  const todo = todos.find(function (t) { return t.id === id; });
+  if (!todo || todo.done) return;   // đã xong rồi thì không làm gì
+
+  const ok = confirm('Đánh dấu "' + todo.text + '" là đã xong?\nTích rồi sẽ không bỏ tích được nữa.');
+  if (!ok) {
+    checkbox.checked = false;   // bấm Hủy -> trả ô tích về như cũ
+    return;
+  }
+
+  todo.done = true;
+  todo.finishedAt = Date.now();   // ghi giờ kết thúc
   save();
   render();
+}
+
+// Tạo ô của cột "Chuyển". Việc chưa xong: có ô tích màu tím xanh để chọn chuyển ngày
+// Việc đã xong: để trống (vẫn giữ chỗ cho các cột thẳng hàng)
+function createMoveCell(todo) {
+  const cell = document.createElement('span');
+  cell.className = 'move-col';
+  if (todo.done) return cell;
+
+  const check = document.createElement('input');
+  check.type = 'checkbox';
+  check.className = 'move-check';
+  check.title = 'Chọn để chuyển việc này sang ngày khác';
+  check.checked = moveSelection.includes(todo.id);
+  check.addEventListener('change', function () {
+    if (check.checked) {
+      moveSelection.push(todo.id);   // thêm vào danh sách chọn
+    } else {
+      moveSelection = moveSelection.filter(function (id) { return id !== todo.id; });   // bỏ ra
+    }
+    updateMoveButton();
+  });
+  cell.append(check);
+  return cell;
+}
+
+// Nút ➡️ Chuyển chỉ bấm được khi có ít nhất 1 việc được chọn
+function updateMoveButton() {
+  moveBtn.disabled = moveSelection.length === 0;
 }
 
 // Đổi loại nhiệm vụ của một việc
 function setCategory(id, category) {
   todos.forEach(function (todo) {
-    if (todo.id === id) {
+    if (todo.id === id && !todo.done) {   // việc đã xong thì không cho đổi
       todo.category = category;
     }
   });
@@ -416,14 +470,15 @@ function setCategory(id, category) {
 // Không gọi render() để ô giờ không bị vẽ lại khi bạn đang chỉnh dở
 function setDeadline(id, value) {
   const todo = todos.find(function (t) { return t.id === id; });
+  if (todo.done) return todo;   // việc đã xong thì không cho đổi
   todo.deadline = value || null;
   save();
   return todo;
 }
 
-// Chuyển TẤT CẢ việc chưa xong của ngày đang xem sang ngày trong ô moveDate
-// Việc đã xong thì ở lại ngày cũ. Giờ bắt đầu, loại, hạn chót giữ nguyên
-function moveUnfinished() {
+// Chuyển các việc ĐÃ CHỌN ở cột "Chuyển" sang ngày trong ô moveDate
+// Việc không chọn và việc đã xong thì ở lại. Giờ bắt đầu, loại, hạn chót giữ nguyên
+function moveSelected() {
   const target = moveDate.value;   // ví dụ '2026-12-03'
 
   // Chưa chọn ngày, hoặc chọn đúng ngày đang xem thì không làm gì
@@ -434,11 +489,12 @@ function moveUnfinished() {
 
   let moved = 0;   // đếm số việc đã chuyển
   todos.forEach(function (todo) {
-    if (getDate(todo) === selectedDate && !todo.done) {
+    if (moveSelection.includes(todo.id) && !todo.done) {
       todo.date = target;   // đổi ngày của việc
       moved = moved + 1;
     }
   });
+  moveSelection = [];   // chuyển xong thì bỏ chọn hết
   save();
 
   selectedDate = target;   // chuyển sang xem ngày mới để thấy ngay các việc vừa chuyển
@@ -500,8 +556,8 @@ daySelect.addEventListener('change', function () {
   render();
 });
 
-// Nút Chuyển: đưa việc chưa xong sang ngày đã chọn
-moveBtn.addEventListener('click', moveUnfinished);
+// Nút Chuyển: đưa các việc đã chọn sang ngày trong ô ngày
+moveBtn.addEventListener('click', moveSelected);
 
 // Nút Lưu: cất ngay vào trình duyệt và báo "Đã lưu" trong 1,5 giây
 // (Mỗi thao tác cũng đã tự lưu, nút này để bạn chắc chắn và thấy được)
