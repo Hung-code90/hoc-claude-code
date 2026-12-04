@@ -663,6 +663,25 @@ input.deadline:focus {
 .dot-left { background: #d9534f; }
 .dot-done { background: #3a9d6b; }
 
+/* Ngày lễ Việt Nam: nền cam nhạt, số màu cam đậm (khác hẳn các ngày thường).
+   ":not(.selected)" = ngày lễ đang được chọn thì vẫn hiện nền tím xanh như mọi ngày */
+.cal-day.holiday:not(.selected) {
+  background: #fff1dc;
+  color: #d9822b;
+  font-weight: bold;
+}
+.cal-day.holiday:not(.selected):hover {
+  background: #ffe4bd;
+}
+.legend-item {                    /* giữ chấm + chữ trên cùng 1 dòng, không bị ngắt giữa chừng */
+  white-space: nowrap;
+}
+.dot-holiday {                    /* ô vuông nhỏ trong chú thích, cùng màu ngày lễ */
+  border-radius: 2px;
+  background: #fff1dc;
+  border: 1px solid #d9822b;
+}
+
 /* ----- Danh sách các ngày có việc ----- */
 .day-group {                      /* tiêu đề nhóm: Sắp tới / Hôm nay / Đã qua */
   margin: 12px 0 6px;

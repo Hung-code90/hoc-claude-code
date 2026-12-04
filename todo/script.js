@@ -1223,6 +1223,167 @@ function muteAlarm(id) {
   renderNote();
 }
 
+// ----- NGÀY LỄ VIỆT NAM (tô màu riêng trên lịch tháng) -----
+// Ngày lễ theo DƯƠNG lịch: năm nào cũng đúng ngày đó. Dạng 'tháng-ngày'
+const VN_HOLIDAYS_SOLAR = {
+  '01-01': 'Tết Dương lịch',
+  '04-30': 'Ngày Giải phóng miền Nam',
+  '05-01': 'Ngày Quốc tế Lao động',
+  '09-02': 'Quốc khánh',
+};
+const VN_TIME_ZONE = 7;     // Việt Nam ở múi giờ UTC+7 (âm lịch Việt Nam tính theo múi giờ này)
+const holidayCache = {};    // nhớ ngày lễ của từng năm, khỏi tính lại. Ví dụ holidayCache[2026]
+
+// Ngày lễ theo ÂM lịch (Tết, Giỗ Tổ) rơi vào ngày dương khác nhau mỗi năm,
+// nên phải đổi âm -> dương. Các hàm dưới đây là cách tính âm lịch Việt Nam
+// (thuật toán của Hồ Ngọc Đức, dựa trên vị trí Mặt Trăng và Mặt Trời), tự viết, không dùng thư viện.
+// "Số ngày Julius" (jd) = đếm ngày liên tục từ rất lâu trước đây, để cộng trừ ngày cho dễ.
+
+// Ngày dương -> số ngày Julius
+function lunarJdFromDate(dd, mm, yy) {
+  const a = Math.floor((14 - mm) / 12);
+  const y = yy + 4800 - a;
+  const m = mm + 12 * a - 3;
+  return dd + Math.floor((153 * m + 2) / 5) + 365 * y + Math.floor(y / 4) -
+    Math.floor(y / 100) + Math.floor(y / 400) - 32045;
+}
+
+// Số ngày Julius -> [ngày, tháng, năm] dương lịch
+function lunarJdToDate(jd) {
+  const a = jd + 32044;
+  const b = Math.floor((4 * a + 3) / 146097);
+  const c = a - Math.floor((b * 146097) / 4);
+  const d = Math.floor((4 * c + 3) / 1461);
+  const e = c - Math.floor((1461 * d) / 4);
+  const m = Math.floor((5 * e + 2) / 153);
+  const day = e - Math.floor((153 * m + 2) / 5) + 1;
+  const month = m + 3 - 12 * Math.floor(m / 10);
+  const year = b * 100 + d - 4800 + Math.floor(m / 10);
+  return [day, month, year];
+}
+
+// Ngày có trăng non (ngày mùng 1 âm lịch) thứ k, tính từ 01/01/1900
+function lunarNewMoonDay(k) {
+  const T = k / 1236.85;
+  const T2 = T * T;
+  const T3 = T2 * T;
+  const dr = Math.PI / 180;
+  let jd1 = 2415020.75933 + 29.53058868 * k + 0.0001178 * T2 - 0.000000155 * T3;
+  jd1 = jd1 + 0.00033 * Math.sin((166.56 + 132.87 * T - 0.009173 * T2) * dr);
+  const M = 359.2242 + 29.10535608 * k - 0.0000333 * T2 - 0.00000347 * T3;
+  const Mpr = 306.0253 + 385.81691806 * k + 0.0107306 * T2 + 0.00001236 * T3;
+  const F = 21.2964 + 390.67050646 * k - 0.0016528 * T2 - 0.00000239 * T3;
+  let C1 = (0.1734 - 0.000393 * T) * Math.sin(M * dr) + 0.0021 * Math.sin(2 * dr * M);
+  C1 = C1 - 0.4068 * Math.sin(Mpr * dr) + 0.0161 * Math.sin(dr * 2 * Mpr);
+  C1 = C1 - 0.0004 * Math.sin(dr * 3 * Mpr);
+  C1 = C1 + 0.0104 * Math.sin(dr * 2 * F) - 0.0051 * Math.sin(dr * (M + Mpr));
+  C1 = C1 - 0.0074 * Math.sin(dr * (M - Mpr)) + 0.0004 * Math.sin(dr * (2 * F + M));
+  C1 = C1 - 0.0004 * Math.sin(dr * (2 * F - M)) - 0.0006 * Math.sin(dr * (2 * F + Mpr));
+  C1 = C1 + 0.0010 * Math.sin(dr * (2 * F - Mpr)) + 0.0005 * Math.sin(dr * (2 * Mpr + M));
+  let deltaT;
+  if (T < -11) {
+    deltaT = 0.001 + 0.000839 * T + 0.0002261 * T2 - 0.00000845 * T3 - 0.000000081 * T * T3;
+  } else {
+    deltaT = -0.000278 + 0.000265 * T + 0.000262 * T2;
+  }
+  return Math.floor(jd1 + C1 - deltaT + 0.5 + VN_TIME_ZONE / 24);
+}
+
+// Vị trí Mặt Trời trên đường đi của nó (chia làm 12 phần, trả về 0..11) vào một ngày
+function lunarSunLongitude(jd) {
+  const T = (jd - 2451545.5 - VN_TIME_ZONE / 24) / 36525;
+  const T2 = T * T;
+  const dr = Math.PI / 180;
+  const M = 357.52910 + 35999.05030 * T - 0.0001559 * T2 - 0.00000048 * T * T2;
+  const L0 = 280.46645 + 36000.76983 * T + 0.0003032 * T2;
+  let DL = (1.914600 - 0.004817 * T - 0.000014 * T2) * Math.sin(dr * M);
+  DL = DL + (0.019993 - 0.000101 * T) * Math.sin(dr * 2 * M) + 0.000290 * Math.sin(dr * 3 * M);
+  let L = (L0 + DL) * dr;
+  L = L - Math.PI * 2 * Math.floor(L / (Math.PI * 2));   // đưa về trong 1 vòng
+  return Math.floor((L / Math.PI) * 6);
+}
+
+// Ngày bắt đầu tháng 11 âm lịch của năm yy (tháng có ngày Đông chí)
+function lunarMonth11(yy) {
+  const off = lunarJdFromDate(31, 12, yy) - 2415021;
+  const k = Math.floor(off / 29.530588853);
+  let nm = lunarNewMoonDay(k);
+  if (lunarSunLongitude(nm) >= 9) nm = lunarNewMoonDay(k - 1);
+  return nm;
+}
+
+// Năm âm lịch có tháng nhuận: tìm xem tháng nhuận nằm ở vị trí thứ mấy sau tháng 11
+function lunarLeapMonthOffset(a11) {
+  const k = Math.floor((a11 - 2415021.076998695) / 29.530588853 + 0.5);
+  let last = 0;
+  let i = 1;
+  let arc = lunarSunLongitude(lunarNewMoonDay(k + i));
+  do {
+    last = arc;
+    i = i + 1;
+    arc = lunarSunLongitude(lunarNewMoonDay(k + i));
+  } while (arc !== last && i < 14);
+  return i - 1;
+}
+
+// Đổi ngày ÂM (tháng thường, không nhuận) -> ngày DƯƠNG. Trả về khóa 'YYYY-MM-DD'
+// Ví dụ: lunarToSolar(1, 1, 2026) -> '2026-02-17' (mùng 1 Tết Bính Ngọ)
+function lunarToSolar(lunarDay, lunarMonth, lunarYear) {
+  let a11;
+  let b11;
+  if (lunarMonth < 11) {
+    a11 = lunarMonth11(lunarYear - 1);
+    b11 = lunarMonth11(lunarYear);
+  } else {
+    a11 = lunarMonth11(lunarYear);
+    b11 = lunarMonth11(lunarYear + 1);
+  }
+  const k = Math.floor(0.5 + (a11 - 2415021.076998695) / 29.530588853);
+  let off = lunarMonth - 11;
+  if (off < 0) off = off + 12;
+  if (b11 - a11 > 365) {                       // năm có tháng nhuận
+    const leapOff = lunarLeapMonthOffset(a11);
+    if (off >= leapOff) off = off + 1;          // tháng nhuận nằm trước -> lùi thêm 1 tháng
+  }
+  const d = lunarJdToDate(lunarNewMoonDay(k + off) + lunarDay - 1);
+  return dateKey(new Date(d[2], d[1] - 1, d[0]).getTime());
+}
+
+// Cộng / trừ số ngày vào một khóa ngày. Ví dụ: addDays('2026-02-17', -1) -> '2026-02-16'
+function addDays(key, days) {
+  const d = new Date(key + 'T00:00');
+  d.setDate(d.getDate() + days);
+  return dateKey(d.getTime());
+}
+
+// Tất cả ngày lễ của một năm dương lịch: { '2026-02-17': 'Tết Nguyên Đán (mùng 1)', ... }
+function holidaysOfYear(year) {
+  if (holidayCache[year]) return holidayCache[year];   // đã tính rồi thì dùng lại
+
+  const list = {};
+  Object.keys(VN_HOLIDAYS_SOLAR).forEach(function (monthDay) {
+    list[year + '-' + monthDay] = VN_HOLIDAYS_SOLAR[monthDay];
+  });
+
+  // Tết Nguyên Đán: giao thừa (ngày cuối năm âm) + mùng 1, 2, 3 tháng Giêng
+  const tet = lunarToSolar(1, 1, year);
+  list[addDays(tet, -1)] = 'Tết Nguyên Đán (giao thừa)';
+  list[tet]              = 'Tết Nguyên Đán (mùng 1)';
+  list[addDays(tet, 1)]  = 'Tết Nguyên Đán (mùng 2)';
+  list[addDays(tet, 2)]  = 'Tết Nguyên Đán (mùng 3)';
+
+  // Giỗ Tổ Hùng Vương: mùng 10 tháng 3 âm lịch
+  list[lunarToSolar(10, 3, year)] = 'Giỗ Tổ Hùng Vương (10/3 âm lịch)';
+
+  holidayCache[year] = list;
+  return list;
+}
+
+// Tên ngày lễ của một ngày, không phải ngày lễ thì trả về null
+function holidayName(key) {
+  return holidaysOfYear(Number(key.slice(0, 4)))[key] || null;
+}
+
 // ----- SIDE PANEL "LỊCH CÁC NGÀY" -----
 
 // Giao diện có 3 cỡ, tùy độ rộng cửa sổ (các con số phải giống @media trong style.css):
@@ -1355,12 +1516,14 @@ function renderCalendar() {
     cell.textContent = day;
     if (key === today) cell.classList.add('today');
     if (key === selectedDate) cell.classList.add('selected');
+    const holiday = holidayName(key);
+    if (holiday) cell.classList.add('holiday');   // ngày lễ Việt Nam: tô màu riêng
     if (c.left > 0) {
       cell.classList.add('has-left');       // còn việc chưa xong: chấm đỏ
     } else if (c.done > 0) {
       cell.classList.add('all-done');       // xong hết: chấm xanh lá
     }
-    cell.title = formatDate(key) + (c.done + c.left > 0
+    cell.title = (holiday ? '🎉 ' + holiday + '\n' : '') + formatDate(key) + (c.done + c.left > 0
       ? ' — ✅ ' + c.done + ' xong, ❌ ' + c.left + ' chưa xong'
       : ' — chưa có việc');
     cell.addEventListener('click', function () {

@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `pomodoro/script.js`: đếm ngược, đổi chế độ, tiếng bíp, nghỉ dài sau 4 phiên, cài số phút.
 - `todo/index.html`: bố cục 3 cột `.layout` = `#side-panel` (Lịch) | `main.card` (việc cần làm) | `#pomo-panel` (Pomodoro).
 - `todo/style.css`: trang trí; cột rộng cố định; chuông nháy đỏ; thu gọn khi < 720px; 3 cỡ: ≥ 1360px = Lịch dính liền khung việc + cột Pomodoro; 1000–1359px = Lịch vẫn dính liền, Pomodoro là cột hẹp 250px đứng cạnh (khung việc co lại, `@container card` thu gọn cột phụ, < 520px ẩn 2 cột giờ); < 1000px = chỉ hiện tờ ghi chú việc gấp `#note-view` (có đồng hồ Pomodoro thu gọn `#note-pomo`).
-- `todo/script.js`: thêm/tích/xóa, loại + ưu tiên, giờ, hạn chót, theo ngày, tag + ghi chú (khung chi tiết), loại sửa được (`categories`, mục ⚙️ Cài đặt), lọc theo tag, localStorage + file mặc định tự lưu (tay cầm cất trong IndexedDB) + bản riêng; file `{ app, version: 2, savedAt, categories, todos }`, lịch tháng, đồng hồ Pomodoro (biến/hàm có tiền tố `pomo`).
+- `todo/script.js`: thêm/tích/xóa, loại + ưu tiên, giờ, hạn chót, theo ngày, tag + ghi chú (khung chi tiết), loại sửa được (`categories`, mục ⚙️ Cài đặt), lọc theo tag, localStorage + file mặc định tự lưu (tay cầm cất trong IndexedDB) + bản riêng; file `{ app, version: 2, savedAt, categories, todos }`, lịch tháng có tô ngày lễ Việt Nam (`holidaysOfYear`, đổi âm → dương bằng các hàm tiền tố `lunar`), đồng hồ Pomodoro (biến/hàm có tiền tố `pomo`).
 - `todo/fonts/roboto-*.woff2`: font Roboto (latin, latin-ext, vietnamese; 1 tệp đủ độ đậm 100–900) tải từ Google Fonts, khai báo `@font-face` ở đầu `style.css`.
 - `todo/icon.png`, `todo/icon.ico`: biểu tượng ứng dụng (ô vuông tím xanh + dấu tích trắng), vẽ bằng Python thuần.
 - `todo/cai-dat-ung-dung.bat` → chạy `cai-dat-ung-dung.ps1`: tạo lối tắt "Việc cần làm" (Desktop + Start) mở `index.html` bằng Edge `--app` (cửa sổ riêng như ứng dụng).
@@ -84,6 +84,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Chuông quá hạn: nháy đỏ + kêu "tít tít"; bấm chuông thì tắt tiếng hẳn, vẫn nháy.
 - Giao diện: nền sáng, Lịch dính liền khung việc, font Roboto (tệp trong `todo/fonts/`), dấu tròn xanh/đỏ thay ✅ ❌ ✓.
 - CLAUDE.md: thêm mục "Chạy và kiểm tra", "Kiến trúc Todo"; gom gọn mục Tiến độ. Đã commit toàn bộ Todo.
+- Lịch tháng tô màu cam các ngày lễ Việt Nam: 1/1, 30/4, 1/5, 2/9 (`VN_HOLIDAYS_SOLAR`) + Tết (giao thừa → mùng 3) và Giỗ Tổ 10/3 âm, tự tính cho mọi năm (đã đối chiếu Tết 2024–2027, Giỗ Tổ 2023/2025/2026). Rê chuột vào ngày thấy tên lễ. Chưa tính ngày nghỉ bù / ngày nghỉ thêm do Chính phủ công bố từng năm (nghỉ Tết dài hơn, ngày liền kề 2/9).
 
 **Việc tiếp theo**
 - Thử trên Edge thật (lối tắt Desktop), vì khung trình duyệt của app không thử được: file mặc định (chọn, tự lưu, mở lại trang tự đọc), Lưu/Mở bản riêng, tiếng "tít tít" khi quá hạn, font Roboto khi mở bằng `file://`.
