@@ -18,19 +18,48 @@ const STORAGE_KEY = 'todos';   // tên "ngăn kéo" để cất dữ liệu tron
 //   value    : tên ngắn để máy lưu (không dấu, không đổi)
 //   label    : chữ hiện cho người xem (muốn đổi chữ hay thêm loại thì sửa ở đây)
 //   priority : mức ưu tiên, SỐ NHỎ HƠN = QUAN TRỌNG HƠN = XẾP LÊN TRÊN
+//   warnBefore: (không bắt buộc) số phút TRƯỚC hạn chót thì chuông bắt đầu nháy đỏ
 const CATEGORIES = [
-  { value: 'study',  label: '📚 Học tập',   priority: 2 },
-  { value: 'work',   label: '💼 Công việc', priority: 1 },
-  { value: 'home',   label: '🏠 Việc nhà',  priority: 3 },
-  { value: 'health', label: '💪 Sức khỏe',  priority: 4 },
-  { value: 'other',  label: '📌 Khác',      priority: 5 },
+  { value: 'study',    label: '📚 Học tập',          priority: 2 },
+  { value: 'work',     label: '💼 Công việc',        priority: 1 },
+  { value: 'customer', label: '🤝 Gặp khách hàng',   priority: 1.5, warnBefore: 30 },
+  { value: 'home',     label: '🏠 Việc nhà',         priority: 3 },
+  { value: 'health',   label: '💪 Sức khỏe',         priority: 4 },
+  { value: 'other',    label: '📌 Khác',             priority: 5 },
 ];
 const DEFAULT_CATEGORY = 'other';   // việc mới thêm sẽ mang loại này
+
+// Lấy số phút báo trước của một việc (theo loại). Loại thường thì 0 = tới hạn mới nháy
+function warnMinutesOf(todo) {
+  const value = todo.category || DEFAULT_CATEGORY;
+  const cat = CATEGORIES.find(function (c) { return c.value === value; });
+  return (cat && cat.warnBefore) || 0;
+}
 
 let todos = [];         // danh sách việc
 let filter = 'all';     // đang lọc kiểu nào: 'all' | 'active' | 'done'
 let selectedDate = dateKey(Date.now());   // ngày đang xem, mở trang thì là hôm nay
 let moveSelection = [];   // id các việc đang được tích ở cột "Chuyển" (không lưu lại)
+
+// Side panel Lịch: đang hiện tháng nào (tháng đếm từ 0: 0 = tháng 1, 11 = tháng 12)
+let calYear  = Number(selectedDate.slice(0, 4));
+let calMonth = Number(selectedDate.slice(5, 7)) - 1;
+
+// File dữ liệu: "tay cầm" của file đã nối (null = chưa nối file nào)
+let fileHandle = null;
+let fileTimer  = null;   // dùng để gộp nhiều lần lưu liên tiếp thành 1 lần ghi file
+
+// Đồng hồ Pomodoro (cột phải). Các tên đều bắt đầu bằng "pomo" để không trùng với phần việc cần làm
+let pomoMinutes = { work: 25, short: 5, long: 15 };   // số phút mỗi chế độ (đổi được trong ô cài đặt)
+const POMO_SESSIONS_BEFORE_LONG = 4;                   // làm xong 4 phiên thì được nghỉ dài
+let pomoMode = 'work';                    // chế độ hiện tại: 'work' | 'short' | 'long'
+let pomoSecondsLeft = pomoMinutes.work * 60;
+let pomoTimerId = null;                   // mã của bộ đếm (null = đang dừng)
+let pomoCompleted = 0;                    // số phiên làm việc đã xong
+let pomoLocked = false;                   // true = đang nghỉ dài, khóa nút chuyển chế độ
+
+const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const WEEKDAY_FULL  = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
 
 // ================================================
 // BƯỚC 2: Lấy các phần tử trên trang
@@ -40,7 +69,6 @@ const input      = document.getElementById('new-todo');
 const listEl     = document.getElementById('todo-list');
 const headEl     = document.getElementById('list-head');
 const daySelect  = document.getElementById('day-select');
-const summaryEl  = document.getElementById('day-summary');
 const saveBtn    = document.getElementById('save-btn');
 const moveDate   = document.getElementById('move-date');
 const moveBtn    = document.getElementById('move-btn');
@@ -48,6 +76,35 @@ const emptyEl    = document.getElementById('empty');
 const countEl    = document.getElementById('count');
 const clearBtn   = document.getElementById('clear-btn');
 const filterBtns = document.querySelectorAll('.filter-btn');
+
+// Các phần tử của side panel Lịch
+const panelBtn    = document.getElementById('panel-btn');
+const sidePanel   = document.getElementById('side-panel');
+const panelClose  = document.getElementById('panel-close');
+const calTitle    = document.getElementById('cal-title');
+const calGrid     = document.getElementById('cal-grid');
+const calPrev     = document.getElementById('cal-prev');
+const calNext     = document.getElementById('cal-next');
+const dayListEl   = document.getElementById('day-list');
+const fileSaveBtn = document.getElementById('file-save-btn');
+const fileOpenBtn = document.getElementById('file-open-btn');
+const fileStatus  = document.getElementById('file-status');
+const fileInput   = document.getElementById('file-input');
+
+// Các phần tử của panel đồng hồ Pomodoro
+const pomoBtn        = document.getElementById('pomo-btn');
+const pomoPanel      = document.getElementById('pomo-panel');
+const pomoClose      = document.getElementById('pomo-close');
+const pomoModeBtns   = document.querySelectorAll('.pomo-mode-btn');
+const pomoTimeEl     = document.getElementById('pomo-time');
+const pomoStartBtn   = document.getElementById('pomo-start-btn');
+const pomoResetBtn   = document.getElementById('pomo-reset-btn');
+const pomoCountEl    = document.getElementById('pomo-count');
+const pomoMessageEl  = document.getElementById('pomo-message');
+const pomoWorkInput  = document.getElementById('pomo-work-min');
+const pomoShortInput = document.getElementById('pomo-short-min');
+const pomoLongInput  = document.getElementById('pomo-long-min');
+const pomoSaveBtn    = document.getElementById('pomo-save-btn');
 
 // ================================================
 // BƯỚC 3: Lưu và lấy dữ liệu (localStorage)
@@ -58,6 +115,7 @@ const filterBtns = document.querySelectorAll('.filter-btn');
 function save() {
   // JSON.stringify: đổi mảng thành chữ. Ví dụ: [{...}] -> '[{...}]'
   localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
+  scheduleFileWrite();   // nếu đã nối với file dữ liệu thì ghi luôn ra file
 }
 
 // Lấy mảng todos ra khi mở trang
@@ -67,6 +125,168 @@ function load() {
     // JSON.parse: đổi chữ ngược lại thành mảng
     todos = JSON.parse(saved);
   }
+}
+
+// ----- FILE DỮ LIỆU (todo-data.json) -----
+// localStorage nằm trong trình duyệt, đổi trình duyệt hoặc xóa dữ liệu là mất.
+// File .json nằm trên ổ đĩa của bạn, nên lần sau mở lại vẫn còn lịch cũ và lịch tương lai.
+// Trình duyệt Chrome / Edge cho phép trang "nối" với 1 file và tự ghi vào đó.
+// Trình duyệt khác thì dùng cách tải file về và chọn file lên.
+
+// Trình duyệt này có hỗ trợ cách nối file không?
+function canUseFilePicker() {
+  return 'showSaveFilePicker' in window && 'showOpenFilePicker' in window;
+}
+
+// Tạo nội dung file: chữ JSON, thụt dòng 2 dấu cách cho dễ đọc
+function buildDataText() {
+  const data = {
+    app: 'viec-can-lam',                 // tên ứng dụng, để nhận ra đúng file
+    version: 1,                          // phiên bản cấu trúc file
+    savedAt: new Date().toISOString(),   // lúc lưu
+    todos: todos,                        // toàn bộ việc của mọi ngày
+  };
+  return JSON.stringify(data, null, 2);
+}
+
+// Đọc chữ trong file, kiểm tra đúng là dữ liệu Việc cần làm. Trả về mảng việc, hoặc null nếu sai
+function parseDataText(text) {
+  let data;
+  try {
+    data = JSON.parse(text);   // try/catch: nếu chữ không phải JSON thì nhảy vào catch, không làm hỏng trang
+  } catch (error) {
+    alert('File này không đúng định dạng JSON.');
+    return null;
+  }
+  const list = Array.isArray(data) ? data : data.todos;   // chấp nhận cả file chỉ có mảng
+  const ok = Array.isArray(list) && list.every(function (t) {
+    return t && t.id && typeof t.text === 'string';       // mỗi việc phải có id và chữ
+  });
+  if (!ok) {
+    alert('File này không phải dữ liệu Việc cần làm.');
+    return null;
+  }
+  return list;
+}
+
+// Hiện dòng trạng thái file trong panel
+function setFileStatus(message) {
+  fileStatus.textContent = message;
+}
+
+// Gộp nhiều lần lưu liên tiếp: đợi 0,3 giây không có thay đổi mới thì mới ghi file 1 lần
+function scheduleFileWrite() {
+  if (!fileHandle) return;   // chưa nối file thì thôi
+  clearTimeout(fileTimer);
+  fileTimer = setTimeout(writeToFile, 300);
+}
+
+// Ghi toàn bộ dữ liệu vào file đã nối
+// "async / await": chờ máy ghi file xong rồi mới chạy dòng tiếp theo
+async function writeToFile() {
+  if (!fileHandle) return;
+  try {
+    const writable = await fileHandle.createWritable();   // mở file để ghi
+    await writable.write(buildDataText());               // ghi chữ vào
+    await writable.close();                              // đóng file -> lúc này mới thật sự lưu
+    setFileStatus('✅ Tự lưu vào "' + fileHandle.name + '" lúc ' + formatClock(Date.now()) + '.');
+  } catch (error) {
+    fileHandle = null;
+    setFileStatus('⚠️ Không ghi được file. Bấm "Lưu ra file" để chọn lại file.');
+  }
+}
+
+// Nút "💾 Lưu ra file"
+async function saveToFile() {
+  if (!canUseFilePicker()) {
+    downloadDataFile();   // trình duyệt không hỗ trợ: tải file về máy
+    return;
+  }
+  try {
+    // Hiện hộp thoại "Lưu thành..." của Windows để bạn chọn chỗ lưu
+    fileHandle = await window.showSaveFilePicker({
+      suggestedName: 'todo-data.json',
+      types: [{ description: 'Dữ liệu Việc cần làm', accept: { 'application/json': ['.json'] } }],
+    });
+  } catch (error) {
+    return;   // bạn bấm Hủy trong hộp thoại thì thôi
+  }
+  await writeToFile();
+}
+
+// Cách dự phòng: tạo file trong bộ nhớ rồi cho trình duyệt tải về
+function downloadDataFile() {
+  const blob = new Blob([buildDataText()], { type: 'application/json' });
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = 'todo-data.json';
+  link.click();
+  URL.revokeObjectURL(link.href);
+  setFileStatus('📥 Đã tải file "todo-data.json" về thư mục Tải xuống. Lần sau bấm "Mở file" để mở lại.');
+}
+
+// Nút "📂 Mở file"
+async function openFile() {
+  if (!canUseFilePicker()) {
+    fileInput.click();   // trình duyệt không hỗ trợ: mở hộp chọn file kiểu cũ
+    return;
+  }
+  let handle;
+  try {
+    const picked = await window.showOpenFilePicker({
+      types: [{ description: 'Dữ liệu Việc cần làm', accept: { 'application/json': ['.json'] } }],
+    });
+    handle = picked[0];
+  } catch (error) {
+    return;   // bấm Hủy
+  }
+
+  // Xin quyền ghi ngay (trình duyệt chỉ cho xin ngay sau khi bạn bấm nút),
+  // để từ giờ mỗi thay đổi đều tự lưu vào chính file này
+  let canWrite = false;
+  try {
+    canWrite = (await handle.requestPermission({ mode: 'readwrite' })) === 'granted';
+  } catch (error) {
+    canWrite = false;   // không xin được thì vẫn mở để xem (chỉ đọc)
+  }
+
+  const file = await handle.getFile();
+  const list = parseDataText(await file.text());
+  if (!list || !confirmReplace(handle.name)) return;
+
+  fileHandle = canWrite ? handle : null;
+  useLoadedTodos(list);
+  setFileStatus(fileHandle
+    ? '✅ Đã mở "' + handle.name + '". Từ giờ mọi thay đổi tự lưu vào file này.'
+    : '📂 Đã mở "' + handle.name + '" (chỉ đọc). Bấm "Lưu ra file" để lưu thay đổi.');
+}
+
+// Cách dự phòng: khi chọn xong file trong hộp chọn file kiểu cũ
+function openFromFileInput() {
+  const file = fileInput.files[0];
+  if (!file) return;
+  file.text().then(function (text) {
+    const list = parseDataText(text);
+    if (!list || !confirmReplace(file.name)) return;
+    fileHandle = null;
+    useLoadedTodos(list);
+    setFileStatus('📂 Đã mở "' + file.name + '". Nhớ bấm "Lưu ra file" để cập nhật file.');
+  });
+  fileInput.value = '';   // xóa lựa chọn để lần sau chọn lại cùng file vẫn được
+}
+
+// Hỏi trước khi thay danh sách hiện tại bằng dữ liệu trong file
+function confirmReplace(fileName) {
+  if (todos.length === 0) return true;   // đang trống thì khỏi hỏi
+  return confirm('Thay danh sách hiện tại bằng dữ liệu trong file "' + fileName + '"?\n' +
+                 'Các việc đang có trên trang sẽ được thay bằng các việc trong file.');
+}
+
+// Dùng danh sách việc vừa đọc từ file
+function useLoadedTodos(list) {
+  todos = list;
+  save();     // cất vào trình duyệt (và ghi lại file nếu đã nối)
+  render();
 }
 
 // ----- Các hàm về NGÀY -----
@@ -137,22 +357,6 @@ function renderDayPicker() {
     daySelect.append(option);
   });
   daySelect.value = selectedDate;   // chọn sẵn ngày đang xem
-}
-
-// Vẽ dòng tóm tắt của ngày đang xem, số việc chưa xong tô đỏ
-function renderSummary(dayTodos) {
-  const c = countDone(dayTodos);
-  summaryEl.textContent = '';   // xóa nội dung cũ
-
-  const doneEl = document.createElement('span');
-  doneEl.className = 'count-done';
-  doneEl.textContent = '✅ ' + c.done + ' việc đã xong';
-
-  const leftEl = document.createElement('span');
-  leftEl.className = 'count-left';
-  leftEl.textContent = '❌ ' + c.left + ' việc chưa xong';
-
-  summaryEl.append('Ngày ' + formatDate(selectedDate) + ': ', doneEl, '  ·  ', leftEl);
 }
 
 // ----- Các hàm về GIỜ -----
@@ -226,6 +430,7 @@ function createBell(todo) {
   bell.textContent = '🔔';
   bell.dataset.deadline = deadlineTime(todo) || '';
   bell.dataset.done = todo.done;
+  bell.dataset.warn = warnMinutesOf(todo);   // số phút báo trước (Gặp khách hàng = 30)
   return bell;
 }
 
@@ -251,6 +456,7 @@ function updateBells() {
   document.querySelectorAll('.bell').forEach(function (bell) {
     const deadline = Number(bell.dataset.deadline);   // '' -> 0 nghĩa là chưa đặt hạn
     const done = bell.dataset.done === 'true';
+    const warnMs = Number(bell.dataset.warn || 0) * 60 * 1000;   // đổi phút ra mili giây
     bell.classList.remove('waiting', 'overdue');      // xóa trạng thái cũ
     bell.title = '';
 
@@ -259,11 +465,333 @@ function updateBells() {
     if (now > deadline) {
       bell.classList.add('overdue');   // đã quá giờ: nháy đỏ
       bell.title = 'Quá hạn rồi! Làm ngay nhé';
+    } else if (warnMs > 0 && now > deadline - warnMs) {
+      bell.classList.add('overdue');   // Gặp khách hàng: còn dưới 30 phút cũng nháy đỏ
+      bell.title = 'Còn dưới ' + (warnMs / 60000) + ' phút là tới hạn lúc ' + formatClock(deadline) + '! Chuẩn bị đi nhé';
     } else {
       bell.classList.add('waiting');   // chưa tới giờ: hiện mờ
       bell.title = 'Hạn lúc ' + formatClock(deadline);
     }
   });
+}
+
+// ----- SIDE PANEL "LỊCH CÁC NGÀY" -----
+
+// Màn hình có đủ rộng để xếp 3 cột cạnh nhau không?
+// Không đủ (dưới 1360px) thì 2 panel trượt ra đè lên mép màn hình (gọi là "ngăn kéo")
+// Con số 1359 phải giống với @media (max-width: 1359px) trong style.css
+function isDrawerMode() {
+  return window.matchMedia('(max-width: 1359px)').matches;
+}
+
+// Mở panel Lịch
+function openPanel() {
+  // Lịch nhảy về tháng của ngày đang xem
+  calYear  = Number(selectedDate.slice(0, 4));
+  calMonth = Number(selectedDate.slice(5, 7)) - 1;
+  if (isDrawerMode()) closePomo();   // màn hình hẹp: mở Lịch thì đóng Pomodoro cho khỏi đè nhau
+  sidePanel.hidden = false;
+  renderPanel();
+}
+
+// Đóng panel Lịch
+function closePanel() {
+  sidePanel.hidden = true;
+}
+
+// Chọn một ngày từ panel (ô lịch hoặc danh sách ngày) -> xem việc của ngày đó
+function selectDate(key) {
+  selectedDate = key;
+  render();
+  // Màn hình hẹp: panel che mất danh sách, nên đóng lại cho bạn thấy việc của ngày vừa chọn
+  if (isDrawerMode()) closePanel();
+}
+
+// Vẽ lại cả panel (chỉ khi panel đang mở)
+function renderPanel() {
+  if (sidePanel.hidden) return;
+  renderCalendar();
+  renderDayList();
+}
+
+// Vẽ lịch của tháng calMonth / năm calYear
+function renderCalendar() {
+  const today = dateKey(Date.now());
+  calTitle.textContent = 'Tháng ' + (calMonth + 1) + '/' + calYear;
+  calGrid.innerHTML = '';
+
+  // Hàng tên thứ, bắt đầu từ Thứ Hai: T2 T3 T4 T5 T6 T7 CN
+  [1, 2, 3, 4, 5, 6, 0].forEach(function (i) {
+    const head = document.createElement('span');
+    head.className = 'cal-weekday';
+    head.textContent = WEEKDAY_SHORT[i];
+    calGrid.append(head);
+  });
+
+  // Ngày 1 của tháng rơi vào thứ mấy? Thêm ô trống phía trước cho đúng cột
+  const firstDay = new Date(calYear, calMonth, 1);
+  const blanks = (firstDay.getDay() + 6) % 7;   // đổi CN=0..T7=6 thành T2=0..CN=6
+  for (let i = 0; i < blanks; i++) {
+    calGrid.append(document.createElement('span'));
+  }
+
+  // Tháng này có bao nhiêu ngày? (ngày 0 của tháng sau = ngày cuối của tháng này)
+  const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate();
+
+  for (let day = 1; day <= daysInMonth; day++) {
+    const key = dateKey(new Date(calYear, calMonth, day).getTime());
+    const c = countDone(todosOfDate(key));
+
+    const cell = document.createElement('button');
+    cell.className = 'cal-day';
+    cell.textContent = day;
+    if (key === today) cell.classList.add('today');
+    if (key === selectedDate) cell.classList.add('selected');
+    if (c.left > 0) {
+      cell.classList.add('has-left');       // còn việc chưa xong: chấm đỏ
+    } else if (c.done > 0) {
+      cell.classList.add('all-done');       // xong hết: chấm xanh lá
+    }
+    cell.title = formatDate(key) + (c.done + c.left > 0
+      ? ' — ✅ ' + c.done + ' xong, ❌ ' + c.left + ' chưa xong'
+      : ' — chưa có việc');
+    cell.addEventListener('click', function () {
+      selectDate(key);
+    });
+    calGrid.append(cell);
+  }
+}
+
+// Vẽ danh sách các ngày có việc, chia 3 nhóm: Sắp tới / Hôm nay / Đã qua
+function renderDayList() {
+  const today = dateKey(Date.now());
+  dayListEl.innerHTML = '';
+
+  // Gom các ngày có việc (không trùng)
+  const dates = [];
+  todos.forEach(function (todo) {
+    const d = getDate(todo);
+    if (!dates.includes(d)) dates.push(d);
+  });
+  dates.sort();   // cũ -> mới
+
+  const future = dates.filter(function (d) { return d > today; });           // sắp tới: gần nhất lên trước
+  const past   = dates.filter(function (d) { return d < today; }).reverse(); // đã qua: mới nhất lên trước
+  const hasToday = dates.includes(today);
+
+  if (dates.length === 0) {
+    dayListEl.textContent = 'Chưa có ngày nào có việc.';
+    return;
+  }
+  addDayGroup('📆 Sắp tới', future);
+  addDayGroup('⭐ Hôm nay', hasToday ? [today] : []);
+  addDayGroup('🕘 Đã qua', past);
+}
+
+// Vẽ một nhóm ngày (bỏ qua nếu nhóm trống)
+function addDayGroup(title, dates) {
+  if (dates.length === 0) return;
+  const heading = document.createElement('div');
+  heading.className = 'day-group';
+  heading.textContent = title;
+  dayListEl.append(heading);
+  dates.forEach(function (key) {
+    dayListEl.append(createDayItem(key));
+  });
+}
+
+// Tạo một ô ngày trong danh sách: thứ + ngày, số việc, và tên tối đa 3 việc
+function createDayItem(key) {
+  const list = todosOfDate(key);
+  const c = countDone(list);
+  const weekday = WEEKDAY_FULL[new Date(key + 'T00:00').getDay()];
+
+  const item = document.createElement('button');
+  item.className = 'day-item';
+  if (key === selectedDate) item.classList.add('selected');
+
+  const date = document.createElement('span');
+  date.className = 'day-date';
+  date.textContent = weekday + ', ' + formatDate(key);
+
+  const counts = document.createElement('span');
+  counts.className = 'day-counts';
+  const doneEl = document.createElement('span');
+  doneEl.className = 'count-done';
+  doneEl.textContent = '✅ ' + c.done;
+  const leftEl = document.createElement('span');
+  leftEl.className = 'count-left';
+  leftEl.textContent = '❌ ' + c.left;
+  counts.append(doneEl, ' ', leftEl);
+
+  // Tên vài việc đầu tiên, việc đã xong thì gạch ngang
+  const tasks = document.createElement('div');
+  tasks.className = 'day-tasks';
+  list.slice(0, 3).forEach(function (todo) {
+    const line = document.createElement('div');
+    line.textContent = (todo.done ? '✓ ' : '○ ') + todo.text;
+    if (todo.done) line.className = 'task-done';
+    tasks.append(line);
+  });
+  if (list.length > 3) {
+    const more = document.createElement('div');
+    more.textContent = '+ ' + (list.length - 3) + ' việc nữa';
+    tasks.append(more);
+  }
+
+  item.append(date, counts, tasks);
+  item.addEventListener('click', function () {
+    selectDate(key);
+  });
+  return item;
+}
+
+// ----- ĐỒNG HỒ POMODORO (cột phải) -----
+
+// Mở / đóng panel Pomodoro. Đóng panel thì đồng hồ VẪN CHẠY, nút ⏱ trên khung hiện số phút còn lại
+function openPomo() {
+  if (isDrawerMode()) closePanel();   // màn hình hẹp: mở Pomodoro thì đóng Lịch
+  pomoPanel.hidden = false;
+}
+function closePomo() {
+  pomoPanel.hidden = true;
+}
+
+// Đổi số giây thành "mm:ss". Ví dụ: 90 -> "01:30"
+function pomoFormat(seconds) {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+}
+
+// Cập nhật mọi thứ của đồng hồ trên màn hình
+function pomoRender() {
+  const text = pomoFormat(pomoSecondsLeft);
+  const running = pomoTimerId !== null;
+
+  pomoTimeEl.textContent = text;
+  pomoPanel.classList.remove('work', 'short', 'long');
+  pomoPanel.classList.add(pomoMode);                   // đổi màu theo chế độ
+  pomoCountEl.textContent = 'Đã hoàn thành: ' + pomoCompleted + ' 🍅';
+  pomoStartBtn.textContent = running ? 'Tạm dừng' : 'Bắt đầu';
+
+  // Tô đậm nút chế độ đang chọn, khóa nút khi đang nghỉ dài
+  pomoModeBtns.forEach(function (btn) {
+    btn.classList.toggle('active', btn.dataset.mode === pomoMode);
+    btn.disabled = pomoLocked;
+  });
+
+  // Nút ⏱ trên khung chính và tiêu đề tab: hiện số phút khi đồng hồ đang chạy
+  pomoBtn.textContent = running ? '⏱ ' + text : '⏱ Pomodoro';
+  pomoBtn.classList.toggle('running', running);
+  document.title = running ? text + ' - Việc cần làm' : 'Việc cần làm';
+}
+
+// Chạy mỗi 1 giây khi đồng hồ đang chạy
+function pomoTick() {
+  pomoSecondsLeft = pomoSecondsLeft - 1;
+  if (pomoSecondsLeft <= 0) {
+    pomoFinish();
+  } else {
+    pomoRender();
+  }
+}
+
+// Bắt đầu đếm: cứ 1000 mili giây (1 giây) gọi pomoTick một lần
+function pomoStart() {
+  if (pomoTimerId !== null) return;   // đang chạy rồi thì thôi
+  pomoTimerId = setInterval(pomoTick, 1000);
+  pomoRender();
+}
+
+// Tạm dừng
+function pomoPause() {
+  clearInterval(pomoTimerId);
+  pomoTimerId = null;
+  pomoRender();
+}
+
+// Chuyển sang chế độ khác và đặt lại thời gian
+function pomoSetMode(mode) {
+  clearInterval(pomoTimerId);
+  pomoTimerId = null;
+  pomoMode = mode;
+  pomoSecondsLeft = pomoMinutes[mode] * 60;
+  pomoRender();
+}
+
+// Hiện / ẩn dòng thông báo
+function pomoShowMessage(text) {
+  pomoMessageEl.textContent = text;
+  pomoMessageEl.hidden = false;
+}
+function pomoHideMessage() {
+  pomoMessageEl.hidden = true;
+}
+
+// Khi hết giờ
+function pomoFinish() {
+  pomoBeep();
+  if (pomoMode === 'work') {
+    pomoCompleted = pomoCompleted + 1;
+    if (pomoCompleted % POMO_SESSIONS_BEFORE_LONG === 0) {
+      // Đủ 4 phiên: báo thành công, nghỉ dài và khóa nút chuyển chế độ
+      pomoLocked = true;
+      pomoSetMode('long');
+      pomoShowMessage('🎉 Thành công! Bạn đã hoàn thành ' + pomoCompleted + ' phiên. Hãy đứng dậy đi lại đi! 🚶');
+    } else {
+      pomoSetMode('short');
+      pomoShowMessage('☕ Xong 1 phiên! Nghỉ ngắn một chút nhé.');
+    }
+    pomoStart();   // tự chạy giờ nghỉ
+  } else if (pomoMode === 'long') {
+    // Nghỉ dài xong: mở khóa, chờ bạn tự bấm Bắt đầu
+    pomoLocked = false;
+    pomoSetMode('work');
+    pomoShowMessage('💪 Hết giờ nghỉ dài. Bấm "Bắt đầu" để làm tiếp!');
+  } else {
+    // Nghỉ ngắn xong: về chế độ làm việc, chờ bạn tự bấm Bắt đầu phiên tiếp theo
+    pomoSetMode('work');
+    pomoShowMessage('💪 Hết giờ nghỉ. Bấm "Bắt đầu" để làm phiên tiếp theo!');
+  }
+  openPomo();   // hết giờ thì mở panel ra cho bạn thấy thông báo
+}
+
+// Tiếng "bíp" bằng Web Audio (không cần tệp âm thanh)
+function pomoBeep() {
+  const audio = new AudioContext();
+  const sound = audio.createOscillator();
+  sound.frequency.value = 880;              // cao độ (Hz)
+  sound.connect(audio.destination);         // nối ra loa
+  sound.start();
+  sound.stop(audio.currentTime + 0.5);      // kêu 0,5 giây
+}
+
+// Đọc số phút trong một ô nhập. Sai thì trả về null
+function pomoReadMinutes(inputEl) {
+  const value = Number(inputEl.value);
+  if (Number.isInteger(value) && value >= 1 && value <= Number(inputEl.max)) {
+    return value;
+  }
+  return null;
+}
+
+// Nút "Lưu cài đặt"
+function pomoSaveSettings() {
+  const work  = pomoReadMinutes(pomoWorkInput);
+  const short = pomoReadMinutes(pomoShortInput);
+  const long  = pomoReadMinutes(pomoLongInput);
+  if (work === null || short === null || long === null) {
+    pomoShowMessage('⚠️ Số phút phải là số nguyên, từ 1 đến 120 (nghỉ tối đa 60).');
+    return;
+  }
+  pomoMinutes = { work: work, short: short, long: long };
+  if (pomoTimerId === null) {
+    pomoSetMode(pomoMode);   // đang dừng: áp dụng ngay
+    pomoShowMessage('✅ Đã lưu cài đặt.');
+  } else {
+    pomoShowMessage('✅ Đã lưu. Số phút mới áp dụng từ phiên sau.');
+  }
 }
 
 // ================================================
@@ -360,9 +888,8 @@ function render() {
   const left = countDone(dayTodos).left;
   countEl.textContent = 'Còn ' + left + ' việc chưa xong';
 
-  // Vẽ lại ô chọn ngày và dòng tóm tắt (vì số việc có thể vừa thay đổi)
+  // Vẽ lại ô chọn ngày (vì số việc có thể vừa thay đổi)
   renderDayPicker();
-  renderSummary(dayTodos);
 
   // Bật hoặc tắt chuông nháy đỏ cho các việc vừa vẽ
   updateBells();
@@ -385,6 +912,11 @@ function render() {
   filterBtns.forEach(function (btn) {
     btn.classList.toggle('active', btn.dataset.filter === filter);
   });
+
+  // Side panel: lịch nhảy đến tháng của ngày đang xem, rồi vẽ lại
+  calYear  = Number(selectedDate.slice(0, 4));
+  calMonth = Number(selectedDate.slice(5, 7)) - 1;
+  renderPanel();
 }
 
 // ================================================
@@ -569,11 +1101,92 @@ saveBtn.addEventListener('click', function () {
   }, 1500);
 });
 
+// ----- Side panel Lịch -----
+panelBtn.addEventListener('click', function () {
+  if (sidePanel.hidden) {
+    openPanel();
+  } else {
+    closePanel();
+  }
+});
+panelClose.addEventListener('click', closePanel);
+
+// Nhấn phím Esc thì đóng cả 2 panel (đồng hồ vẫn chạy)
+document.addEventListener('keydown', function (event) {
+  if (event.key === 'Escape') {
+    closePanel();
+    closePomo();
+  }
+});
+
+// Nút ‹ › đổi tháng. new Date tự lo chuyện tháng -1 thành tháng 12 năm trước
+calPrev.addEventListener('click', function () {
+  const d = new Date(calYear, calMonth - 1, 1);
+  calYear = d.getFullYear();
+  calMonth = d.getMonth();
+  renderCalendar();
+});
+calNext.addEventListener('click', function () {
+  const d = new Date(calYear, calMonth + 1, 1);
+  calYear = d.getFullYear();
+  calMonth = d.getMonth();
+  renderCalendar();
+});
+
+// ----- File dữ liệu -----
+fileSaveBtn.addEventListener('click', saveToFile);
+fileOpenBtn.addEventListener('click', openFile);
+fileInput.addEventListener('change', openFromFileInput);
+
+// ----- Đồng hồ Pomodoro -----
+pomoBtn.addEventListener('click', function () {
+  if (pomoPanel.hidden) {
+    openPomo();
+  } else {
+    closePomo();
+  }
+});
+pomoClose.addEventListener('click', closePomo);
+
+pomoStartBtn.addEventListener('click', function () {
+  if (pomoTimerId === null) {
+    pomoStart();
+  } else {
+    pomoPause();
+  }
+});
+
+pomoResetBtn.addEventListener('click', function () {
+  pomoSetMode(pomoMode);   // đặt lại thời gian của chế độ hiện tại
+});
+
+// 3 nút chế độ chỉ để BÁO đang ở chế độ nào, bấm vào KHÔNG đổi chế độ.
+// Đồng hồ tự chuyển: hết giờ làm việc -> nghỉ, hết giờ nghỉ -> làm việc (xem pomoFinish).
+// Nhờ vậy lỡ tay bấm "Nghỉ ngắn" thì đồng hồ chính vẫn đếm tiếp bình thường.
+pomoModeBtns.forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    if (btn.dataset.mode === pomoMode) return;   // bấm đúng chế độ đang chạy thì thôi
+    if (pomoMode === 'work') {
+      pomoShowMessage('⏳ Làm xong phiên này (hết giờ) thì đồng hồ mới tự chuyển sang nghỉ.');
+    } else {
+      pomoShowMessage('⏳ Đang nghỉ. Hết giờ nghỉ thì mới bắt đầu được phiên làm việc tiếp theo.');
+    }
+  });
+});
+
+pomoSaveBtn.addEventListener('click', pomoSaveSettings);
+
 // ================================================
 // BƯỚC 7: Bắt đầu: lấy dữ liệu đã lưu rồi vẽ lên trang
 // ================================================
 load();
 render();
+pomoRender();   // vẽ đồng hồ lần đầu (25:00)
+
+// Nhắc cách dùng file dữ liệu cho phù hợp với trình duyệt đang dùng
+setFileStatus(canUseFilePicker()
+  ? 'Chưa nối với file nào. Bấm "Lưu ra file" để tạo file, hoặc "Mở file" để mở file cũ.'
+  : 'Trình duyệt này sẽ tải file về và chọn file lên (không tự lưu vào file được).');
 
 // Cứ 10 giây kiểm tra chuông một lần, để tới hạn là chuông tự nháy đỏ
 // mà không cần tải lại trang

@@ -20,6 +20,7 @@ body {
   padding: 28px 32px;
   border-radius: 16px;
   box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);   /* bóng đổ */
+  position: relative;             /* để nút "📅 Lịch" đặt được ở góc khung */
 }
 
 h1 {
@@ -87,13 +88,6 @@ button {
   padding: 8px 14px;
 }
 
-/* Dòng tóm tắt ngày đang xem */
-#day-summary {
-  margin: 8px 0 0;
-  text-align: center;
-  font-size: 14px;
-  color: #777;
-}
 .count-done {                     /* số việc đã xong: xanh lá */
   color: #3a9d6b;
   font-weight: bold;
@@ -370,4 +364,384 @@ input.deadline:focus {
   background: transparent;
   color: #d9534f;
   font-size: 14px;
+}
+
+/* =========================================================
+   SIDE PANEL "LỊCH CÁC NGÀY"
+   ========================================================= */
+
+/* Nút mở lịch ở góc trên bên trái khung trắng */
+.panel-btn {
+  position: absolute;
+  top: 24px;
+  left: 24px;
+  background: #e8ebff;
+  color: #3a4bc0;
+  font-size: 14px;
+  font-weight: bold;
+  padding: 6px 10px;
+}
+
+/* ===== BỐ CỤC 3 CỘT: Lịch | Việc cần làm | Pomodoro =====
+   Hai cột bên rộng BẰNG NHAU (280px) nên khung chính luôn nằm giữa, cân đối.
+   Cột nào đang ẩn thì không chiếm chỗ. */
+.layout {
+  display: flex;
+  align-items: flex-start;        /* 3 cột cùng thẳng hàng ở mép trên */
+  justify-content: center;
+  gap: 16px;
+  padding: 0 12px 24px;
+}
+
+/* Khung chung cho 2 panel bên: thẻ trắng bo góc giống khung chính */
+.side-panel {
+  width: 280px;
+  flex-shrink: 0;                 /* không bị bóp nhỏ */
+  box-sizing: border-box;
+  padding: 18px 16px;
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+  position: sticky;               /* cuộn trang thì panel vẫn đứng yên trong tầm nhìn */
+  top: 24px;
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;               /* nội dung dài thì tự cuộn bên trong panel */
+}
+
+/* Màn hình chưa đủ rộng cho 3 cột (dưới 1360px):
+   panel trượt ra đè lên mép màn hình: Lịch bên trái, Pomodoro bên phải */
+@media (max-width: 1359px) {
+  .side-panel {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    max-height: none;
+    border-radius: 0;
+    z-index: 10;                  /* nằm đè lên trên các thứ khác */
+  }
+  #side-panel {
+    left: 0;
+    box-shadow: 4px 0 20px rgba(0, 0, 0, 0.25);
+  }
+  #pomo-panel {
+    right: 0;
+    box-shadow: -4px 0 20px rgba(0, 0, 0, 0.25);
+  }
+}
+
+.panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.panel-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.panel-close {
+  background: transparent;
+  font-size: 18px;
+  color: #777;
+  padding: 4px 8px;
+}
+
+.side-panel h3 {
+  margin: 20px 0 8px;
+  font-size: 14px;
+  color: #555;
+}
+
+/* ----- Lịch tháng ----- */
+.cal-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin: 14px 0 8px;
+}
+.cal-head button {
+  background: transparent;
+  font-size: 22px;
+  color: #5b6ee1;
+  padding: 0 10px;
+}
+#cal-title {
+  font-weight: bold;
+}
+.cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);   /* 7 cột = 7 ngày trong tuần */
+  gap: 3px;
+  text-align: center;
+}
+.cal-weekday {                    /* hàng tên thứ: T2 T3 ... CN */
+  font-size: 11px;
+  font-weight: bold;
+  color: #999;
+  padding: 4px 0;
+}
+.cal-day {                        /* mỗi ô ngày là một nút bấm */
+  position: relative;
+  font-size: 13px;
+  padding: 7px 0 9px;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: #333;
+}
+.cal-day:hover {
+  background: #f2f3fb;
+}
+.cal-day.today {                  /* hôm nay: viền tím xanh */
+  border-color: #5b6ee1;
+  font-weight: bold;
+}
+.cal-day.selected {               /* ngày đang xem: nền tím xanh, chữ trắng */
+  background: #5b6ee1;
+  color: white;
+}
+/* Chấm nhỏ dưới số ngày: đỏ = còn việc chưa xong, xanh lá = xong hết */
+.cal-day.has-left::after,
+.cal-day.all-done::after {
+  content: '';
+  position: absolute;
+  bottom: 3px;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin-left: -2.5px;
+  border-radius: 50%;
+}
+.cal-day.has-left::after { background: #d9534f; }
+.cal-day.all-done::after { background: #3a9d6b; }
+
+/* Chú thích màu chấm dưới lịch */
+.cal-legend {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: #999;
+}
+.dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  margin: 0 3px 0 6px;
+}
+.dot-left { background: #d9534f; }
+.dot-done { background: #3a9d6b; }
+
+/* ----- Danh sách các ngày có việc ----- */
+.day-group {                      /* tiêu đề nhóm: Sắp tới / Hôm nay / Đã qua */
+  margin: 12px 0 6px;
+  font-size: 12px;
+  font-weight: bold;
+  color: #999;
+}
+.day-item {                       /* mỗi ngày là một nút bấm to */
+  display: block;
+  width: 100%;
+  text-align: left;
+  margin-bottom: 6px;
+  padding: 8px 10px;
+  background: #f7f8fc;
+  border: 1px solid transparent;
+  color: #333;
+}
+.day-item:hover {
+  border-color: #c9cff5;
+}
+.day-item.selected {
+  border-color: #5b6ee1;
+  background: #eef0ff;
+}
+.day-date {
+  font-weight: bold;
+  font-size: 14px;
+}
+.day-counts {
+  font-size: 12px;
+  margin-left: 6px;
+}
+.day-tasks {                      /* tên vài việc trong ngày, chữ nhỏ */
+  margin-top: 4px;
+  font-size: 12px;
+  color: #777;
+  line-height: 1.5;
+}
+.day-tasks .task-done {
+  text-decoration: line-through;
+  color: #aaa;
+}
+
+/* ----- File dữ liệu ----- */
+.file-bar {
+  display: flex;
+  gap: 8px;
+}
+#file-save-btn {
+  flex: 1;
+  background: #5b6ee1;
+  color: white;
+  font-weight: bold;
+  padding: 8px 10px;
+}
+#file-open-btn {
+  flex: 1;
+  background: white;
+  color: #5b6ee1;
+  border: 2px solid #5b6ee1;
+  font-weight: bold;
+  padding: 6px 10px;
+}
+#file-status {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #777;
+  line-height: 1.5;
+}
+
+/* Màn hình hẹp: nút Lịch sát góc hơn */
+@media (max-width: 720px) {
+  .panel-btn {
+    top: 16px;
+    left: 12px;
+    font-size: 13px;
+    padding: 5px 8px;
+  }
+}
+
+/* =========================================================
+   PANEL ĐỒNG HỒ POMODORO (cột phải)
+   Màu theo chế độ giống bài Pomodoro:
+   đỏ cam = làm việc, xanh lá = nghỉ ngắn, xanh dương = nghỉ dài
+   ========================================================= */
+
+/* Nút mở Pomodoro: góc trên bên PHẢI khung chính (đối xứng nút Lịch) */
+.pomo-btn {
+  left: auto;
+  right: 24px;
+}
+.pomo-btn.running {               /* đồng hồ đang chạy: nút đổi màu cho dễ thấy */
+  background: #d9534f;
+  color: white;
+}
+
+/* 3 nút chọn chế độ */
+.pomo-modes {
+  display: flex;
+  gap: 4px;
+  margin-top: 14px;
+}
+.pomo-mode-btn {
+  flex: 1;
+  font-size: 12px;
+  padding: 6px 4px;
+  background: #f2f3fb;
+  color: #555;
+}
+.pomo-mode-btn:disabled {         /* đang nghỉ dài thì khóa */
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+#pomo-panel.work  .pomo-mode-btn.active { background: #d9534f; color: white; font-weight: bold; }
+#pomo-panel.short .pomo-mode-btn.active { background: #3a9d6b; color: white; font-weight: bold; }
+#pomo-panel.long  .pomo-mode-btn.active { background: #3b7bbf; color: white; font-weight: bold; }
+
+/* Số thời gian thật to trên nền màu */
+.pomo-clock {
+  margin: 14px 0;
+  padding: 22px 0;
+  border-radius: 12px;
+  text-align: center;
+  font-size: 56px;
+  font-weight: bold;
+  color: white;
+  transition: background 0.5s;    /* đổi màu mượt */
+}
+#pomo-panel.work  .pomo-clock { background: #d9534f; }
+#pomo-panel.short .pomo-clock { background: #3a9d6b; }
+#pomo-panel.long  .pomo-clock { background: #3b7bbf; }
+
+/* Nút Bắt đầu / Đặt lại */
+.pomo-controls {
+  display: flex;
+  gap: 8px;
+}
+.pomo-controls button {
+  flex: 1;
+  padding: 10px;
+  font-size: 15px;
+  font-weight: bold;
+  text-transform: uppercase;
+}
+#pomo-start-btn {
+  background: #5b6ee1;
+  color: white;
+}
+#pomo-reset-btn {
+  background: white;
+  color: #5b6ee1;
+  border: 2px solid #5b6ee1;
+}
+
+#pomo-count {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: #777;
+}
+
+/* Dòng thông báo */
+#pomo-message {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  background: #f7f8fc;
+  border-left: 4px solid #5b6ee1;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: bold;
+  line-height: 1.5;
+}
+
+/* Ô cài đặt số phút */
+.pomo-settings {
+  margin-top: 16px;
+  font-size: 13px;
+  color: #555;
+}
+.pomo-settings summary {
+  cursor: pointer;
+}
+.pomo-settings label {
+  display: grid;                  /* 3 cột: chữ | ô nhập | "phút" */
+  grid-template-columns: 80px 64px auto;
+  align-items: center;
+  margin: 8px 0;
+}
+.pomo-settings input {
+  font-size: 14px;
+  padding: 4px;
+  border: 1px solid #ddd;
+  border-radius: 6px;
+}
+#pomo-save-btn {
+  display: block;
+  margin: 10px auto 0;
+  background: #5b6ee1;
+  color: white;
+  font-size: 13px;
+  font-weight: bold;
+  padding: 6px 14px;
+}
+
+/* Màn hình hẹp: bỏ khoảng đệm 2 bên để khung chính không tràn ra ngoài,
+   nút Pomodoro sát góc hơn (giống nút Lịch) */
+@media (max-width: 720px) {
+  .layout {
+    padding: 0 0 24px;
+  }
+  .pomo-btn {
+    left: auto;
+    right: 12px;
+  }
 }

@@ -11,9 +11,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `pomodoro/index.html`: khung trang đồng hồ (nút chế độ, số giờ, nút điều khiển, ô cài đặt).
 - `pomodoro/style.css`: màu nền theo chế độ, chữ to, khung giữa màn hình.
 - `pomodoro/script.js`: đếm ngược, đổi chế độ, tiếng bíp, nghỉ dài sau 4 phiên, cài số phút.
-- `todo/index.html`: khung trang việc cần làm (ô nhập, chọn ngày, chuyển việc, lọc, tiêu đề cột).
-- `todo/style.css`: trang trí; cột rộng cố định; chuông nháy đỏ; thu gọn khi màn hình < 720px.
-- `todo/script.js`: thêm/tích/xóa, loại + ưu tiên, giờ bắt đầu/kết thúc, hạn chót, theo ngày, lưu localStorage.
+- `todo/index.html`: bố cục 3 cột `.layout` = `#side-panel` (Lịch) | `main.card` (việc cần làm) | `#pomo-panel` (Pomodoro).
+- `todo/style.css`: trang trí; cột rộng cố định; chuông nháy đỏ; thu gọn khi < 720px; 2 panel bên rộng 280px bằng nhau, màn hình < 1360px thì thành ngăn kéo trượt ra 2 bên.
+- `todo/script.js`: thêm/tích/xóa, loại + ưu tiên, giờ, hạn chót, theo ngày, localStorage + file `todo-data.json` (`{ app, version, savedAt, todos }`), lịch tháng, đồng hồ Pomodoro (biến/hàm có tiền tố `pomo`).
 - `.claude/launch.json`: máy chủ xem thử, `pomodoro` cổng 8123, `todo` cổng 8124.
 - `.gitignore`: bỏ qua `.claude/settings.local.json`.
 
@@ -35,10 +35,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Nút chạy sai chế độ do `data-mode` không khớp chữ trên nút → kiểm tra `data-*` khớp với nhãn.
 - Phần tử có `display: flex` thì thuộc tính `hidden` mất tác dụng → thêm `#id[hidden] { display: none; }`.
 - Thêm cột làm tên việc bị ép còn vài chữ một dòng → đo độ rộng; nới khung + `@media (max-width: 720px)`.
+- Thêm khoảng đệm cho `.layout` làm trang tràn ngang trên màn hình hẹp → so `scrollWidth` với `clientWidth`; < 720px bỏ đệm.
 - Gọi `render()` khi đang chỉnh ô giờ thì mất con trỏ → `setDeadline()` chỉ lưu và cập nhật chuông.
 - Việc cũ trong localStorage thiếu trường mới → luôn có giá trị dự phòng (`getDate()`, `todo.category || DEFAULT_CATEGORY`).
 - Thử nghiệm làm mất việc thật của tôi → sao lưu `localStorage.getItem('todos')` trước, thử xong trả lại.
-- Khung trình duyệt của app có thể bị xóa sạch `localStorage` khi khởi động lại → dữ liệu thật nằm ở trình duyệt tôi tự mở, không phải ở khung này.
+- Khung trình duyệt của app có thể bị xóa sạch `localStorage` khi khởi động lại → dữ liệu thật nằm ở trình duyệt tôi tự mở, không phải ở khung này. Muốn giữ lâu dài thì dùng file `todo-data.json`.
+- Khung trình duyệt của app không có `showSaveFilePicker` → chỉ thử được cách dự phòng (tải về / chọn file). Tự lưu vào file chỉ chạy trên Chrome / Edge thật.
 
 ## Tiến độ
 **Đã làm hôm nay (02/12/2026)**
@@ -50,8 +52,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 **04/12/2026**
 - Đã xóa dòng thừa `3:28 PM 12/2/2026` trong `pomodoro/index.html`.
 - Todo: việc đã tích xong bị khóa (không bỏ tích, không đổi Loại và Hạn; tích thì hỏi lại bằng `confirm`). Thêm cột "Chuyển" có ô tích tím xanh riêng (`moveSelection`, không lưu). Nút ➡️ Chuyển chỉ chuyển các việc đã chọn. Khung rộng 720px.
+- Todo: side panel "📅 Lịch" (lịch tháng có chấm đỏ/xanh, bấm ngày nào cũng xem được kể cả tương lai; danh sách ngày Sắp tới / Hôm nay / Đã qua). File dữ liệu `todo-data.json`: "Lưu ra file" / "Mở file"; Chrome/Edge tự ghi vào file sau mỗi thay đổi.
+- Todo: gắn đồng hồ Pomodoro vào cột phải (nút ⏱ góc phải khung, đóng panel vẫn chạy, nút hiện số phút còn lại). Bố cục 3 cột cân nhau, `isDrawerMode()` khớp với `@media (max-width: 1359px)`.
+- Todo: bỏ dòng tóm tắt `#day-summary` (trùng ô chọn ngày). Pomodoro: nút chế độ chỉ báo, không đổi chế độ (chỉ tự chuyển khi hết giờ); hết nghỉ ngắn thì chờ bấm Bắt đầu. Thêm loại 🤝 Gặp khách hàng (ưu tiên 1.5, `warnBefore: 30` → chuông nháy đỏ trước hạn 30 phút).
 
 **Việc tiếp theo**
+- Thử "Lưu ra file" / "Mở file" và tự lưu trên Chrome hoặc Edge thật (khung trình duyệt của app không thử được).
 - Kiểm tra lại chuông tự chuyển sang nháy đỏ khi tới giờ hạn (chưa ai ngồi chờ thử).
 - Làm rõ quy ước "chỉ 1 file HTML": giữ 3 tệp như hiện tại hay gộp CSS/JS vào `index.html`.
 - Gợi ý: lưu cài đặt số phút Pomodoro vào localStorage; đưa trang lên mạng (Netlify Drop / Artifact).

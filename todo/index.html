@@ -9,7 +9,50 @@
 </head>
 <body>
 
+  <!-- Bố cục 3 cột: Lịch | Việc cần làm | Pomodoro -->
+  <div class="layout">
+
+  <!-- ===== CỘT TRÁI: Lịch các ngày (lúc đầu ẩn) ===== -->
+  <aside id="side-panel" class="side-panel" hidden>
+    <div class="panel-head">
+      <h2>📅 Lịch các ngày</h2>
+      <button id="panel-close" class="panel-close" title="Đóng lịch">✕</button>
+    </div>
+
+    <!-- Lịch tháng: nút lùi tháng, tên tháng, nút tới tháng -->
+    <div class="cal-head">
+      <button id="cal-prev" title="Tháng trước">‹</button>
+      <span id="cal-title"></span>
+      <button id="cal-next" title="Tháng sau">›</button>
+    </div>
+    <!-- Các ô ngày. JavaScript sẽ vẽ vào đây -->
+    <div id="cal-grid" class="cal-grid"></div>
+    <p class="cal-legend">
+      <span class="dot dot-left"></span> còn việc chưa xong
+      <span class="dot dot-done"></span> đã xong hết
+    </p>
+
+    <!-- Danh sách các ngày có việc: Sắp tới / Hôm nay / Đã qua -->
+    <h3>Các ngày có việc</h3>
+    <div id="day-list"></div>
+
+    <!-- File dữ liệu: lưu ra file .json để lần sau mở lại vẫn còn -->
+    <h3>File dữ liệu</h3>
+    <div class="file-bar">
+      <button id="file-save-btn">💾 Lưu ra file</button>
+      <button id="file-open-btn">📂 Mở file</button>
+    </div>
+    <p id="file-status">Chưa nối với file nào.</p>
+    <!-- Ô chọn file ẩn, dùng cho trình duyệt không hỗ trợ cách mở file mới -->
+    <input type="file" id="file-input" accept=".json,application/json" hidden>
+  </aside>
+
   <main class="card">
+    <!-- Nút mở side panel Lịch (nằm ở góc trên bên trái khung) -->
+    <button id="panel-btn" class="panel-btn" title="Mở lịch các ngày">📅 Lịch</button>
+    <!-- Nút mở đồng hồ Pomodoro (góc trên bên phải). Khi đồng hồ chạy, nút hiện số phút còn lại -->
+    <button id="pomo-btn" class="panel-btn pomo-btn" title="Mở đồng hồ Pomodoro">⏱ Pomodoro</button>
+
     <h1>📝 Việc cần làm</h1>
 
     <!-- Ô nhập việc mới. Dùng thẻ <form> để nhấn Enter cũng thêm được -->
@@ -23,9 +66,6 @@
       <select id="day-select" title="Chọn ngày để xem lại"></select>
       <button id="save-btn">💾 Lưu</button>
     </div>
-
-    <!-- Tóm tắt ngày đang xem: bao nhiêu việc xong, bao nhiêu chưa xong -->
-    <p id="day-summary"></p>
 
     <!-- Chuyển các việc đã tích ở cột "Chuyển" sang ngày khác -->
     <div class="move-bar">
@@ -65,6 +105,46 @@
       <button id="clear-btn">Xóa việc đã xong</button>
     </div>
   </main>
+
+  <!-- ===== CỘT PHẢI: Đồng hồ Pomodoro (lúc đầu ẩn) ===== -->
+  <aside id="pomo-panel" class="side-panel work" hidden>
+    <div class="panel-head">
+      <h2>⏱ Pomodoro</h2>
+      <button id="pomo-close" class="panel-close" title="Đóng đồng hồ">✕</button>
+    </div>
+
+    <!-- 3 nút chọn chế độ. "data-mode" cho JavaScript biết nút nào là chế độ nào -->
+    <div class="pomo-modes">
+      <button class="pomo-mode-btn active" data-mode="work">Làm việc</button>
+      <button class="pomo-mode-btn" data-mode="short">Nghỉ ngắn</button>
+      <button class="pomo-mode-btn" data-mode="long">Nghỉ dài</button>
+    </div>
+
+    <!-- Số thời gian to, nền đổi màu theo chế độ -->
+    <div id="pomo-time" class="pomo-clock">25:00</div>
+
+    <!-- Nút điều khiển -->
+    <div class="pomo-controls">
+      <button id="pomo-start-btn">Bắt đầu</button>
+      <button id="pomo-reset-btn">Đặt lại</button>
+    </div>
+
+    <p id="pomo-count">Đã hoàn thành: 0 🍅</p>
+
+    <!-- Dòng thông báo, lúc đầu ẩn -->
+    <p id="pomo-message" hidden></p>
+
+    <!-- Ô cài đặt số phút, bấm vào thì mở ra -->
+    <details class="pomo-settings">
+      <summary>⚙️ Cài đặt số phút</summary>
+      <label>Làm việc <input type="number" id="pomo-work-min" min="1" max="120" value="25"> phút</label>
+      <label>Nghỉ ngắn <input type="number" id="pomo-short-min" min="1" max="60" value="5"> phút</label>
+      <label>Nghỉ dài <input type="number" id="pomo-long-min" min="1" max="60" value="15"> phút</label>
+      <button id="pomo-save-btn">Lưu cài đặt</button>
+    </details>
+  </aside>
+
+  </div><!-- hết .layout -->
 
   <!-- Nối "bộ não" JavaScript. Đặt cuối để các phần tử ở trên đã có sẵn -->
   <script src="script.js"></script>
