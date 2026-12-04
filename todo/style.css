@@ -97,6 +97,37 @@ button {
   padding: 10px 18px;
 }
 
+/* ===== Nút micro 🎤 (nói để thêm việc) ===== */
+#add-form .voice-btn {            /* nền nhạt giống nút Lưu, để nút Thêm vẫn nổi nhất */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 12px;
+  background: #f4f6ff;
+  color: #3a4bc0;
+  border: 1px solid #dfe3fb;
+}
+#add-form .voice-btn[hidden] {    /* có display ở trên nên phải ẩn lại bằng tay */
+  display: none;
+}
+#add-form .voice-btn.listening {  /* đang nghe: nền đỏ, nháy nhẹ */
+  background: #d9534f;
+  color: white;
+  border-color: #d9534f;
+  animation: voice-pulse 1s infinite;
+}
+@keyframes voice-pulse {
+  50% { box-shadow: 0 0 0 6px rgba(217, 83, 79, 0.25); }
+}
+.voice-msg {                      /* dòng báo dưới ô nhập */
+  margin: 8px 0 0;
+  font-size: 14px;
+  color: #3a4bc0;
+}
+.voice-msg.error {
+  color: #d9534f;
+}
+
 /* ===== Hàng chọn ngày + nút Lưu ===== */
 .day-bar {
   display: flex;                  /* ô chọn ngày và nút Lưu nằm cùng một hàng */
@@ -1586,4 +1617,116 @@ input.deadline:focus {
   margin-top: 22px;
   padding-top: 14px;
   border-top: 1px solid #eee;
+}
+
+/* =========================================================
+   ĐIỆN THOẠI (màn hình nhỏ + chạm bằng tay)
+   "pointer: coarse" = thiết bị bấm bằng ngón tay (điện thoại, máy tính bảng).
+   Máy tính dùng chuột thu cửa sổ nhỏ thì KHÔNG khớp, vẫn chỉ hiện tờ ghi chú như cũ.
+   Điện thoại thì hiện lại danh sách việc đầy đủ; Lịch và Pomodoro mở dạng ngăn kéo.
+   ========================================================= */
+@media (max-width: 999px) and (pointer: coarse) {
+  .layout {
+    display: flex;                /* hiện lại khung việc (cỡ nhỏ ở trên đang ẩn đi) */
+  }
+  .note-view {
+    display: none;                /* tờ ghi chú chỉ dành cho máy tính thu nhỏ cửa sổ */
+  }
+  body {
+    padding: 8px;
+  }
+  .mini-btn {
+    display: none;                /* điện thoại không đổi cỡ cửa sổ được */
+  }
+  .pomo-btn {
+    right: 60px;                  /* lấp chỗ nút thu nhỏ vừa ẩn, chừa chỗ cho nút ⚙️ */
+  }
+  #new-todo,
+  #add-form button {
+    min-height: 44px;             /* ô và nút đủ to cho ngón tay */
+  }
+  .layout {
+    width: 100%;
+    padding: 0;
+  }
+  .card {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    box-sizing: border-box;
+  }
+  /* Lịch và Pomodoro thành NGĂN KÉO trượt ra phủ lên trang (Lịch bên trái, Pomodoro bên phải) */
+  .side-panel,
+  #pomo-panel {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    width: min(320px, 88vw);
+    max-height: none;
+    z-index: 50;
+    border-radius: 0;
+    box-shadow: 0 0 40px rgba(20, 25, 60, 0.35);
+  }
+  #side-panel {
+    left: 0;
+  }
+  #pomo-panel {
+    right: 0;
+  }
+  /* Mỗi việc xếp 2 hàng cho tên việc đủ rộng:
+     hàng 1 = ô tích + tên việc; hàng 2 = Loại, Hạn, Chuyển, Xóa (thụt vào thẳng tên việc) */
+  #todo-list li {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+  #todo-list .text {
+    flex-basis: calc(100% - 40px);   /* chiếm hết hàng 1, trừ chỗ ô tích */
+  }
+  #todo-list li > .category {
+    margin-left: 30px;            /* thẳng hàng với tên việc */
+  }
+  #list-head {
+    display: none;                /* dòng tiêu đề cột không còn khớp khi xếp 2 hàng */
+  }
+}
+
+/* ===== Mục "☁️ Đồng bộ" trong khung Cài đặt ===== */
+.sync-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sync-form[hidden],
+.sync-account[hidden] {           /* có display ở trên nên phải ẩn lại bằng tay */
+  display: none;
+}
+.sync-form input {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 2px solid #ddd;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.sync-form input:focus {
+  outline: none;
+  border-color: #5b6ee1;
+}
+.sync-account {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.sync-user {
+  flex: 1 1 100%;
+  font-size: 14px;
+  font-weight: bold;
+  word-break: break-all;
+}
+.sync-status {
+  margin: 8px 0 0;
+  font-size: 12px;
+  color: #777;
+  line-height: 1.5;
 }

@@ -6,6 +6,10 @@
   <title>Việc cần làm</title>
   <!-- Biểu tượng của trang (hiện trên tab và trên cửa sổ ứng dụng) -->
   <link rel="icon" href="icon.png">
+  <!-- "Giấy khai sinh" của app trên điện thoại: tên, biểu tượng, màu (để cài vào màn hình chính) -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta name="theme-color" content="#5b6ee1">
+  <link rel="apple-touch-icon" href="icon-192.png">
   <!-- Nối tệp trang trí (CSS) -->
   <link rel="stylesheet" href="style.css">
 </head>
@@ -67,8 +71,19 @@
     <!-- Ô nhập việc mới. Dùng thẻ <form> để nhấn Enter cũng thêm được -->
     <form id="add-form">
       <input type="text" id="new-todo" placeholder="Hôm nay bạn cần làm gì?" maxlength="100">
+      <!-- Nút micro: bấm rồi NÓI để thêm việc (ví dụ "Gọi khách lúc 3 giờ chiều ngày mai").
+           type="button" để bấm không gửi form. Trình duyệt không hỗ trợ giọng nói thì nút ẩn -->
+      <button type="button" id="voice-btn" class="voice-btn" title="Nói để thêm việc" hidden>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="9" y="3" width="6" height="11" rx="3"/>
+          <path d="M5 11a7 7 0 0 0 14 0"/>
+          <path d="M12 18v3"/>
+        </svg>
+      </button>
       <button type="submit">Thêm</button>
     </form>
+    <!-- Dòng báo của giọng nói: đang nghe / đã thêm việc gì. Lúc đầu ẩn -->
+    <p id="voice-msg" class="voice-msg" hidden></p>
 
     <!-- Ô sổ xuống chọn ngày để xem lại, và nút Lưu -->
     <div class="day-bar">
@@ -275,6 +290,22 @@
       <input type="text" id="cat-name" maxlength="30" placeholder="Tên loại mới, ví dụ: 🛒 Mua sắm">
       <button type="submit">Thêm loại</button>
     </form>
+
+    <!-- ĐỒNG BỘ qua Firebase: đăng nhập cùng 1 tài khoản trên máy tính và điện thoại -->
+    <p class="detail-label setup-section">☁️ Đồng bộ (máy tính ↔ điện thoại)</p>
+    <!-- Chưa đăng nhập: ô email + mật khẩu. Mật khẩu chỉ gửi 1 lần, không được cất lại -->
+    <form id="sync-form" class="sync-form" hidden>
+      <input type="email" id="sync-email" placeholder="Email" autocomplete="username">
+      <input type="password" id="sync-password" placeholder="Mật khẩu" autocomplete="current-password">
+      <button type="submit" class="file-btn file-btn-primary">Đăng nhập</button>
+    </form>
+    <!-- Đã đăng nhập: tên tài khoản + nút -->
+    <div id="sync-account" class="sync-account" hidden>
+      <span id="sync-user" class="sync-user"></span>
+      <button id="sync-now-btn" class="file-btn" title="Nối lại kho và đồng bộ ngay">Đồng bộ ngay</button>
+      <button id="sync-logout-btn" class="file-btn">Đăng xuất</button>
+    </div>
+    <p id="sync-status" class="sync-status"></p>
 
     <!-- File dữ liệu (chuyển từ panel Lịch vào đây): lưu ra file .json để lần sau mở lại vẫn còn -->
     <p class="detail-label setup-section">File dữ liệu</p>

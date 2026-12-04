@@ -2,3 +2,7 @@
 
 # Cài đặt riêng của Claude Code trên máy này (các quyền đã cho phép)
 .claude/settings.local.json
+
+# Dữ liệu việc THẬT của tôi (file mặc định + bản riêng). Không đưa lên GitHub vì kho công khai
+todo/todo-data.json
+todo/todo-ban-rieng_*.json

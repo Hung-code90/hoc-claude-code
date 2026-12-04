@@ -108,6 +108,8 @@ const emptyEl    = document.getElementById('empty');
 const countEl    = document.getElementById('count');
 const clearBtn   = document.getElementById('clear-btn');
 const filterBtns = document.querySelectorAll('.filter-btn');
+const voiceBtn   = document.getElementById('voice-btn');   // nút 🎤 nói để thêm việc
+const voiceMsgEl = document.getElementById('voice-msg');   // dòng báo của giọng nói
 
 // Các phần tử của side panel Lịch
 const panelBtn    = document.getElementById('panel-btn');
@@ -124,6 +126,14 @@ const fileStatus  = document.getElementById('file-status');
 const fileInput   = document.getElementById('file-input');
 const fileDefaultBtn   = document.getElementById('file-default-btn');
 const fileDefaultLabel = document.getElementById('file-default-label');
+const syncForm          = document.getElementById('sync-form');        // mục ☁️ Đồng bộ trong Cài đặt
+const syncEmailInput    = document.getElementById('sync-email');
+const syncPasswordInput = document.getElementById('sync-password');
+const syncAccountEl     = document.getElementById('sync-account');
+const syncUserEl        = document.getElementById('sync-user');
+const syncNowBtn        = document.getElementById('sync-now-btn');
+const syncLogoutBtn     = document.getElementById('sync-logout-btn');
+const syncStatusEl      = document.getElementById('sync-status');
 const tagListEl        = document.getElementById('tag-list');
 const tagFilterNote    = document.getElementById('tag-filter-note');
 const tagFilterText    = document.getElementById('tag-filter-text');
@@ -199,6 +209,7 @@ let detailId = null;   // id của việc đang mở trong khung chi tiết (nul
 
 // Cất mảng todos vào trình duyệt
 function save() {
+  syncStamp();   // đánh dấu việc nào vừa đổi để gửi lên kho đồng bộ (xem phần ĐỒNG BỘ)
   // JSON.stringify: đổi mảng thành chữ. Ví dụ: [{...}] -> '[{...}]'
   localStorage.setItem(STORAGE_KEY, JSON.stringify(todos));
   scheduleFileWrite();   // nếu đã nối với file mặc định thì ghi luôn ra file
@@ -206,6 +217,7 @@ function save() {
 
 // Cất danh sách loại nhiệm vụ (sau khi sửa trong mục Cài đặt)
 function saveCategories() {
+  syncStamp();
   localStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories));
   scheduleFileWrite();
 }
@@ -566,6 +578,476 @@ function useLoadedData(data) {
   }
   save();     // cất vào trình duyệt (và ghi lại file mặc định nếu đã nối)
   render();
+}
+
+// ----- ĐỒNG BỘ QUA FIREBASE (các hàm tiền tố sync) -----
+// Firebase Realtime Database = một "kho chung trên mạng" của Google. Máy tính và điện thoại
+// cùng đăng nhập 1 tài khoản, cùng đọc / ghi vào kho đó, nên thấy chung một danh sách việc.
+// Không cần thư viện: đăng nhập và gửi dữ liệu bằng fetch, nghe thay đổi bằng EventSource.
+//
+// Dữ liệu trên mây:  users / <mã tài khoản> / todos / <id việc>  = 1 việc
+//                    users / <mã tài khoản> / categories          = { list, updatedAt }
+//
+// LUẬT TRỘN: mỗi việc có updatedAt = lúc sửa gần nhất. Hai máy cùng có 1 việc thì
+// bản nào updatedAt MỚI HƠN thì thắng. Việc bị xóa để lại "bia mộ" { deleted: true, updatedAt }
+// để máy kia biết mà xóa theo (nếu không, máy kia sẽ gửi việc đó lên lại).
+
+// 2 thông tin của dự án Firebase (lấy theo HUONG-DAN-DIEN-THOAI.md). Để trống = chưa cài đồng bộ
+const FIREBASE_CONFIG = {
+  apiKey: 'AIzaSyCXNdc_VITmfKWibXqkQPjN2G1z6oSZ-vE',   // "Web API Key" (công khai được, an toàn nhờ Rules + mật khẩu)
+  databaseURL: 'https://first-todo-project-3d068-default-rtdb.asia-southeast1.firebasedatabase.app',   // kho ở Singapore
+};
+const SYNC_AUTH_KEY  = 'syncAuth';    // "ngăn kéo" nhớ tài khoản đã đăng nhập (KHÔNG có mật khẩu)
+const SYNC_STATE_KEY = 'syncState';   // "ngăn kéo" nhớ bản chụp, bia mộ, hàng chờ gửi
+
+let syncAuth = null;          // { uid, email, refreshToken } hoặc null = chưa đăng nhập
+let syncIdToken = null;       // "vé vào kho", hết hạn sau 1 giờ
+let syncTokenExpires = 0;     // lúc vé hết hạn
+let syncStream = null;        // đường nghe thay đổi trực tiếp (EventSource)
+let syncTimer = null;         // gom nhiều thay đổi thành 1 lần gửi
+let syncRetryTimer = null;    // hẹn giờ nối lại khi mất kết nối
+let syncUploading = false;
+let renderPending = false;    // có dữ liệu mới nhưng đang gõ dở: chờ rời ô rồi mới vẽ lại
+
+// Trạng thái đồng bộ (cất trong localStorage để tắt trang vẫn nhớ)
+let syncState = {
+  snapshot: {},        // bản chụp từng việc lần trước: { id: chữ JSON của việc (không có updatedAt) }
+  deleted: {},         // bia mộ: { id: lúc xóa }
+  pending: {},         // hàng chờ gửi lên mây: { id: việc hoặc bia mộ }
+  catsBody: null,      // bản chụp danh sách loại
+  catsUpdatedAt: 0,    // lúc sửa danh sách loại gần nhất
+  catsPending: false,  // danh sách loại đang chờ gửi
+};
+
+// Đã điền 2 thông tin Firebase chưa?
+function syncConfigured() {
+  return FIREBASE_CONFIG.apiKey !== '' && FIREBASE_CONFIG.databaseURL !== '';
+}
+
+// Lúc sửa gần nhất của một việc (việc cũ chưa có updatedAt thì lấy giờ bắt đầu)
+function syncTimeOf(todo) {
+  return todo.updatedAt || todo.startedAt || todo.id || 0;
+}
+
+// Chữ JSON của một việc, bỏ updatedAt ra (để so xem việc có đổi gì không)
+function syncBodyOf(todo) {
+  const copy = Object.assign({}, todo);
+  delete copy.updatedAt;
+  return JSON.stringify(copy);
+}
+
+function syncSaveState() {
+  localStorage.setItem(SYNC_STATE_KEY, JSON.stringify(syncState));
+}
+
+// Mở trang: đọc trạng thái đồng bộ. Lần đầu tiên thì chụp lại danh sách hiện có (không coi là "vừa sửa")
+function syncInit() {
+  const savedState = localStorage.getItem(SYNC_STATE_KEY);
+  if (savedState) {
+    syncState = Object.assign(syncState, JSON.parse(savedState));
+  } else {
+    todos.forEach(function (t) { syncState.snapshot[t.id] = syncBodyOf(t); });
+    syncState.catsBody = JSON.stringify(categories);
+    syncSaveState();
+  }
+  const savedAuth = localStorage.getItem(SYNC_AUTH_KEY);
+  if (savedAuth) syncAuth = JSON.parse(savedAuth);
+}
+
+// CHỖ DUY NHẤT đánh dấu thay đổi (save() gọi hàm này).
+// So từng việc với bản chụp lần trước: việc mới / đã đổi -> ghi updatedAt = bây giờ;
+// việc biến mất -> để lại bia mộ. Nhờ vậy không phải sửa từng hàm thêm / xóa / tích / chuyển ngày.
+function syncStamp() {
+  const now = Date.now();
+  const seen = {};
+  todos.forEach(function (t) {
+    seen[t.id] = true;
+    const body = syncBodyOf(t);
+    if (syncState.snapshot[t.id] !== body) {
+      t.updatedAt = now;
+      syncState.snapshot[t.id] = body;
+      delete syncState.deleted[t.id];
+      if (syncAuth) syncState.pending[t.id] = t;
+    }
+  });
+  Object.keys(syncState.snapshot).forEach(function (id) {
+    if (seen[id]) return;
+    delete syncState.snapshot[id];
+    syncState.deleted[id] = now;
+    if (syncAuth) syncState.pending[id] = { id: Number(id), deleted: true, updatedAt: now };
+  });
+  const catsBody = JSON.stringify(categories);
+  if (syncState.catsBody !== catsBody) {
+    syncState.catsBody = catsBody;
+    syncState.catsUpdatedAt = now;
+    if (syncAuth) syncState.catsPending = true;
+  }
+  syncSaveState();
+  syncSchedule();
+}
+
+// Việc nhận từ mây: Firebase không cất ô trống (null), nên điền lại giá trị dự phòng
+function syncNormalize(remote) {
+  return Object.assign({
+    done: false, startedAt: null, finishedAt: null, category: DEFAULT_CATEGORY,
+    deadline: null, myDay: false, important: false, planned: false, note: '', alarmMuted: false,
+  }, remote, { id: Number(remote.id) });
+}
+
+// TRỘN các việc nhận từ mây vào danh sách. remoteMap = { id: việc hoặc bia mộ }.
+// fullList = true: đây là TOÀN BỘ kho (lần đầu nối) -> việc chỉ có ở máy này thì gửi lên.
+// Trả về true nếu danh sách trên máy này có đổi
+function syncMerge(remoteMap, fullList) {
+  let changed = false;
+  const localById = {};
+  todos.forEach(function (t) { localById[t.id] = t; });
+
+  Object.keys(remoteMap || {}).forEach(function (id) {
+    const remote = remoteMap[id];
+    if (!remote) return;
+    const local = localById[id];
+    const localTime  = local ? syncTimeOf(local) : (syncState.deleted[id] || -1);
+    const remoteTime = remote.updatedAt || 0;
+
+    if (remoteTime > localTime) {
+      // Bản trên mây mới hơn: dùng bản trên mây
+      if (remote.deleted) {
+        if (local) {
+          todos = todos.filter(function (t) { return String(t.id) !== id; });
+          changed = true;
+        }
+        delete syncState.snapshot[id];
+        syncState.deleted[id] = remoteTime;
+      } else {
+        const todo = syncNormalize(remote);
+        if (local) {
+          todos[todos.indexOf(local)] = todo;
+        } else {
+          todos.push(todo);
+        }
+        syncState.snapshot[id] = syncBodyOf(todo);
+        delete syncState.deleted[id];
+        changed = true;
+      }
+      delete syncState.pending[id];
+    } else if (localTime > remoteTime) {
+      // Bản ở máy này mới hơn: gửi lên
+      syncState.pending[id] = local || { id: Number(id), deleted: true, updatedAt: syncState.deleted[id] };
+    }
+  });
+
+  if (fullList) {
+    // Việc / bia mộ chỉ có ở máy này: gửi lên
+    todos.forEach(function (t) {
+      if (!remoteMap || !remoteMap[t.id]) syncState.pending[t.id] = t;
+    });
+    Object.keys(syncState.deleted).forEach(function (id) {
+      if (!remoteMap || !remoteMap[id]) {
+        syncState.pending[id] = { id: Number(id), deleted: true, updatedAt: syncState.deleted[id] };
+      }
+    });
+  }
+  return changed;
+}
+
+// Trộn danh sách loại: bản nào mới hơn thì thắng. Trả về true nếu loại trên máy này có đổi
+function syncMergeCategories(remote) {
+  if (remote && remote.updatedAt > syncState.catsUpdatedAt && isValidCategories(remote.list)) {
+    categories = remote.list;
+    localStorage.setItem(CATEGORIES_KEY, JSON.stringify(categories));
+    syncState.catsBody = JSON.stringify(categories);
+    syncState.catsUpdatedAt = remote.updatedAt;
+    syncState.catsPending = false;
+    return true;
+  }
+  if (!remote || syncState.catsUpdatedAt > remote.updatedAt) syncState.catsPending = true;
+  return false;
+}
+
+// Có dữ liệu mới từ mây: cất lại, vẽ lại, gửi phần máy này mới hơn
+function syncAfterMerge(changed) {
+  syncSaveState();
+  if (changed) {
+    save();          // cất vào trình duyệt + file mặc định (không tạo thay đổi mới vì bản chụp đã khớp)
+    renderSoon();
+  }
+  syncSetStatus('✅ Đã đồng bộ lúc ' + formatClock(Date.now()) + '.');
+  syncSchedule();
+}
+
+// Vẽ lại, nhưng nếu đang gõ trong ô của danh sách / đang mở hộp thoại thì chờ xong mới vẽ (để không mất con trỏ)
+function renderSoon() {
+  const active = document.activeElement;
+  const typing = active && active.closest && active.closest('#todo-list');
+  if (typing || detailDialog.open || moveDialog.open) {
+    renderPending = true;
+    return;
+  }
+  renderPending = false;
+  render();
+}
+
+// ----- Đăng nhập (Firebase Authentication, gọi thẳng bằng fetch) -----
+
+// Đổi mã lỗi tiếng Anh của Firebase thành câu tiếng Việt
+function syncErrorText(code) {
+  const messages = {
+    EMAIL_NOT_FOUND: 'Không có tài khoản với email này.',
+    INVALID_PASSWORD: 'Sai mật khẩu.',
+    INVALID_LOGIN_CREDENTIALS: 'Sai email hoặc mật khẩu.',
+    INVALID_EMAIL: 'Email viết chưa đúng.',
+    USER_DISABLED: 'Tài khoản đã bị khóa.',
+    TOO_MANY_ATTEMPTS_TRY_LATER: 'Thử sai nhiều lần quá, đợi vài phút rồi thử lại.',
+    TOKEN_EXPIRED: 'Phiên đăng nhập đã hết, hãy đăng nhập lại.',
+    INVALID_REFRESH_TOKEN: 'Phiên đăng nhập đã hết, hãy đăng nhập lại.',
+  };
+  const key = String(code || '').split(' ')[0];
+  return messages[key] || ('Lỗi: ' + code);
+}
+
+// Đăng nhập bằng email + mật khẩu. Mật khẩu chỉ gửi đi 1 lần, không cất lại ở đâu cả
+async function syncSignIn(email, password) {
+  const response = await fetch('https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=' +
+                               FIREBASE_CONFIG.apiKey, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: email, password: password, returnSecureToken: true }),
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(syncErrorText(data.error && data.error.message));
+  syncAuth = { uid: data.localId, email: data.email, refreshToken: data.refreshToken };
+  syncIdToken = data.idToken;
+  syncTokenExpires = Date.now() + (Number(data.expiresIn) - 60) * 1000;
+  localStorage.setItem(SYNC_AUTH_KEY, JSON.stringify(syncAuth));
+}
+
+// Lấy "vé vào kho" còn hạn (hết hạn thì xin vé mới bằng refreshToken, không cần mật khẩu)
+async function syncGetToken() {
+  if (syncIdToken && Date.now() < syncTokenExpires) return syncIdToken;
+  const response = await fetch('https://securetoken.googleapis.com/v1/token?key=' + FIREBASE_CONFIG.apiKey, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: 'grant_type=refresh_token&refresh_token=' + encodeURIComponent(syncAuth.refreshToken),
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const error = new Error(syncErrorText(data.error && data.error.message));
+    error.authFailed = response.status === 400;   // refreshToken hỏng / hết hạn: phải đăng nhập lại
+    throw error;
+  }
+  syncIdToken = data.id_token;
+  syncTokenExpires = Date.now() + (Number(data.expires_in) - 60) * 1000;
+  syncAuth.refreshToken = data.refresh_token;
+  localStorage.setItem(SYNC_AUTH_KEY, JSON.stringify(syncAuth));
+  return syncIdToken;
+}
+
+// Địa chỉ ngăn kho của tài khoản này. Ví dụ: https://.../users/abc123.json?auth=<vé>
+async function syncUrl() {
+  const token = await syncGetToken();
+  return FIREBASE_CONFIG.databaseURL.replace(/\/+$/, '') + '/users/' + syncAuth.uid + '.json?auth=' + token;
+}
+
+// ----- Nghe thay đổi trực tiếp (EventSource = đường nghe một chiều, có sẵn trong trình duyệt) -----
+async function syncConnect() {
+  syncDisconnect();
+  if (!syncConfigured() || !syncAuth) return;
+  if (!navigator.onLine) {
+    syncSetStatus('📴 Mất mạng. Thay đổi được giữ lại, có mạng sẽ tự gửi.');
+    return;
+  }
+  syncSetStatus('⏳ Đang nối với kho đồng bộ...');
+  let url;
+  try {
+    url = await syncUrl();
+  } catch (error) {
+    syncHandleError(error);
+    return;
+  }
+  const stream = new EventSource(url);
+  syncStream = stream;
+
+  // Firebase gửi 2 loại tin: "put" (thay cả một chỗ) và "patch" (sửa vài ô trong một chỗ)
+  stream.addEventListener('put', function (event) {
+    const message = JSON.parse(event.data);
+    syncHandleChange(message.path, message.data, 'put');
+  });
+  stream.addEventListener('patch', function (event) {
+    const message = JSON.parse(event.data);
+    syncHandleChange(message.path, message.data, 'patch');
+  });
+  // Vé hết hạn: xin vé mới rồi nối lại
+  stream.addEventListener('auth_revoked', function () {
+    syncIdToken = null;
+    syncConnect();
+  });
+  // Bị từ chối (sai Rules / tài khoản khác)
+  stream.addEventListener('cancel', function () {
+    syncSetStatus('⚠️ Kho từ chối đọc dữ liệu. Kiểm tra lại mục Rules trong Firebase.');
+    syncDisconnect();
+  });
+  // Rớt kết nối: đợi 5 giây rồi nối lại (vé mới nếu cần)
+  stream.onerror = function () {
+    if (syncStream !== stream) return;
+    syncDisconnect();
+    syncSetStatus('📴 Mất kết nối với kho. Đang thử nối lại...');
+    syncRetryTimer = setTimeout(syncConnect, 5000);
+  };
+}
+
+function syncDisconnect() {
+  clearTimeout(syncRetryTimer);
+  if (syncStream) {
+    syncStream.close();
+    syncStream = null;
+  }
+}
+
+// Xử lý một tin thay đổi. path = chỗ bị đổi, ví dụ '/' (cả kho), '/todos/123', '/categories'
+function syncHandleChange(path, data, kind) {
+  // Gom về dạng { 'đường/dẫn/đầy/đủ': dữ liệu } cho dễ xử lý
+  const base = path.replace(/^\/+|\/+$/g, '');
+  const items = {};
+  if (kind === 'patch') {
+    Object.keys(data || {}).forEach(function (key) { items[(base ? base + '/' : '') + key] = data[key]; });
+  } else {
+    items[base] = data;
+  }
+
+  let changed = false;
+  let needFullPull = false;
+  Object.keys(items).forEach(function (fullPath) {
+    const parts = fullPath === '' ? [] : fullPath.split('/');
+    const value = items[fullPath];
+    if (parts.length === 0) {                                   // cả kho (lần đầu nối)
+      changed = syncMerge((value && value.todos) || {}, true) || changed;
+      changed = syncMergeCategories(value && value.categories) || changed;
+    } else if (parts[0] === 'todos' && parts.length === 1) {    // cả ngăn todos
+      changed = syncMerge(value || {}, false) || changed;
+    } else if (parts[0] === 'todos' && parts.length === 2) {    // một việc
+      const one = {};
+      one[parts[1]] = value;
+      changed = syncMerge(one, false) || changed;
+    } else if (parts[0] === 'categories' && parts.length === 1) {
+      changed = syncMergeCategories(value) || changed;
+    } else {
+      needFullPull = true;                                      // đổi lẻ một ô sâu bên trong: đọc lại cả kho
+    }
+  });
+  if (needFullPull) {
+    syncConnect();   // nối lại: Firebase sẽ gửi lại toàn bộ kho
+    return;
+  }
+  syncAfterMerge(changed);
+}
+
+// ----- Gửi thay đổi lên mây -----
+
+// Gom các thay đổi trong 1 giây rồi gửi 1 lần
+function syncSchedule() {
+  if (!syncConfigured() || !syncAuth) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(syncUpload, 1000);
+}
+
+async function syncUpload() {
+  if (!syncConfigured() || !syncAuth || syncUploading) return;
+  const ids = Object.keys(syncState.pending);
+  if (ids.length === 0 && !syncState.catsPending) return;
+  if (!navigator.onLine) {
+    syncSetStatus('📴 Mất mạng. ' + ids.length + ' thay đổi đang chờ, có mạng sẽ tự gửi.');
+    return;
+  }
+  // Gửi nhiều chỗ trong 1 lần: { 'todos/123': việc, 'todos/456': bia mộ, 'categories': {...} }
+  const body = {};
+  const sent = {};
+  ids.forEach(function (id) {
+    body['todos/' + id] = syncState.pending[id];
+    sent[id] = syncState.pending[id].updatedAt;
+  });
+  const sendCats = syncState.catsPending;
+  if (sendCats) body.categories = { list: categories, updatedAt: syncState.catsUpdatedAt };
+
+  syncUploading = true;
+  try {
+    const response = await fetch(await syncUrl(), { method: 'PATCH', body: JSON.stringify(body) });
+    if (!response.ok) throw new Error('Kho trả lỗi ' + response.status);
+    // Gửi xong: bỏ khỏi hàng chờ (trừ việc vừa bị sửa tiếp trong lúc đang gửi)
+    ids.forEach(function (id) {
+      const item = syncState.pending[id];
+      if (item && item.updatedAt === sent[id]) delete syncState.pending[id];
+    });
+    if (sendCats) syncState.catsPending = false;
+    syncSaveState();
+    syncSetStatus('✅ Đã đồng bộ lúc ' + formatClock(Date.now()) + '.');
+  } catch (error) {
+    syncHandleError(error);
+  } finally {
+    syncUploading = false;
+  }
+  if (Object.keys(syncState.pending).length > 0 && navigator.onLine && syncAuth) {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncUpload, 5000);   // còn việc chờ (sửa trong lúc gửi, hoặc lỗi): thử lại sau 5 giây
+  }
+}
+
+function syncHandleError(error) {
+  if (error.authFailed) {
+    syncSignOut();
+    syncSetStatus('⚠️ ' + error.message);
+    return;
+  }
+  syncSetStatus(navigator.onLine ? '⚠️ Chưa đồng bộ được: ' + error.message : '📴 Mất mạng, có mạng sẽ tự gửi.');
+}
+
+// Đăng xuất: ngắt khỏi kho, dữ liệu trên máy này vẫn giữ nguyên
+function syncSignOut() {
+  syncDisconnect();
+  clearTimeout(syncTimer);
+  syncAuth = null;
+  syncIdToken = null;
+  localStorage.removeItem(SYNC_AUTH_KEY);
+  syncState.pending = {};
+  syncState.catsPending = false;
+  syncSaveState();
+  syncRenderSetup();
+}
+
+// ----- Mục "☁️ Đồng bộ" trong khung Cài đặt -----
+function syncSetStatus(message) {
+  syncStatusEl.textContent = message;
+}
+
+function syncRenderSetup() {
+  const loggedIn = Boolean(syncAuth);
+  syncForm.hidden = loggedIn || !syncConfigured();
+  syncAccountEl.hidden = !loggedIn;
+  if (loggedIn) syncUserEl.textContent = '👤 ' + syncAuth.email;
+  if (!syncConfigured()) {
+    syncSetStatus('Chưa cài Firebase. Làm theo tệp HUONG-DAN-DIEN-THOAI.md rồi điền FIREBASE_CONFIG trong script.js.');
+  } else if (!loggedIn) {
+    syncSetStatus('Đăng nhập cùng 1 tài khoản trên máy tính và điện thoại để thấy chung danh sách việc.');
+  }
+}
+
+async function syncOnLogin(event) {
+  event.preventDefault();
+  const email = syncEmailInput.value.trim();
+  const password = syncPasswordInput.value;
+  if (email === '' || password === '') {
+    syncSetStatus('Nhập email và mật khẩu.');
+    return;
+  }
+  syncSetStatus('⏳ Đang đăng nhập...');
+  try {
+    await syncSignIn(email, password);
+  } catch (error) {
+    syncSetStatus('⚠️ ' + (navigator.onLine ? error.message : 'Mất mạng, chưa đăng nhập được.'));
+    return;
+  }
+  syncPasswordInput.value = '';   // xóa mật khẩu khỏi ô ngay
+  syncRenderSetup();
+  syncConnect();   // nối kho: nhận toàn bộ kho, trộn với việc trên máy này, gửi phần còn thiếu
 }
 
 // ----- Các hàm về NGÀY -----
@@ -1395,11 +1877,19 @@ function isDrawerMode() {
   return window.matchMedia('(max-width: 1359px)').matches;
 }
 
+// Đang chạy trên ĐIỆN THOẠI không? (màn hình nhỏ + bấm bằng ngón tay)
+// Phải khớp với @media "(max-width: 999px) and (pointer: coarse)" trong style.css.
+// Trên điện thoại, Lịch và Pomodoro là ngăn kéo phủ lên trang, mỗi lúc chỉ mở 1 cái.
+function isPhone() {
+  return window.matchMedia('(max-width: 999px) and (pointer: coarse)').matches;
+}
+
 // Mở panel Lịch
 function openPanel() {
   // Lịch nhảy về tháng của ngày đang xem
   calYear  = Number(selectedDate.slice(0, 4));
   calMonth = Number(selectedDate.slice(5, 7)) - 1;
+  if (isPhone()) closePomo();   // điện thoại: đóng ngăn kéo Pomodoro để 2 ngăn kéo không chồng lên nhau
   sidePanel.hidden = false;
   renderPanel();
 }
@@ -1412,6 +1902,7 @@ function closePanel() {
 // Chọn một ngày từ panel (ô lịch hoặc danh sách ngày) -> xem việc của ngày đó
 function selectDate(key) {
   selectedDate = key;
+  if (isPhone()) closePanel();   // điện thoại: chọn ngày xong thì cất ngăn kéo Lịch để thấy danh sách việc
   render();
 }
 
@@ -1625,6 +2116,7 @@ function createDayItem(key) {
 
 // Mở / đóng panel Pomodoro. Đóng panel thì đồng hồ VẪN CHẠY, nút ⏱ trên khung hiện số phút còn lại
 function openPomo() {
+  if (isPhone()) closePanel();   // điện thoại: mỗi lúc chỉ mở 1 ngăn kéo
   pomoPanel.hidden = false;
 }
 function closePomo() {
@@ -1780,6 +2272,235 @@ function pomoSaveSettings() {
   }
 }
 
+// ----- NHẬP BẰNG GIỌNG NÓI (các hàm tiền tố voice) -----
+// Trình duyệt có sẵn "bộ nghe giọng nói" (Web Speech API), không cần thư viện.
+// Chrome / Edge gửi tiếng nói lên máy chủ để đổi thành chữ, nên cần có mạng.
+// Nói xong, voiceParse() đọc câu để tìm NGÀY, GIỜ HẠN và chữ "quan trọng",
+// phần còn lại là tên việc. Ví dụ:
+//   "Gọi khách hàng lúc 3 giờ chiều ngày mai"
+//   -> tên "Gọi khách hàng", ngày mai, hạn 15:00
+
+// Bộ nghe giọng nói (Chrome / Edge gọi là webkitSpeechRecognition). Không có thì = undefined
+const VoiceRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let voiceRec = null;        // bộ nghe đang chạy (null = đang không nghe)
+let voiceMsgTimer = null;   // hẹn giờ ẩn dòng báo
+
+// Số đọc bằng chữ -> số
+const VOICE_NUMBER_WORDS = {
+  'một': 1, 'hai': 2, 'ba': 3, 'bốn': 4, 'năm': 5, 'sáu': 6, 'bảy': 7, 'tám': 8, 'chín': 9,
+  'mười': 10, 'mười một': 11, 'mười hai': 12,
+};
+// "thứ ..." -> số thứ trong tuần của JavaScript (0 = Chủ nhật, 1 = Thứ Hai ... 6 = Thứ Bảy)
+const VOICE_WEEKDAYS = {
+  'hai': 1, '2': 1, 'ba': 2, '3': 2, 'tư': 3, 'bốn': 3, '4': 3,
+  'năm': 4, '5': 4, 'sáu': 5, '6': 5, 'bảy': 6, '7': 6,
+};
+// Mẫu tìm chữ (biểu thức chính quy). VOICE_B / VOICE_E: phía trước / phía sau không dính chữ cái hay số,
+// để "ba" không khớp nhầm vào giữa chữ "bao". \p{L} = mọi chữ cái, kể cả chữ có dấu
+const VOICE_B = '(?<![\\p{L}\\d])';
+const VOICE_E = '(?![\\p{L}\\d])';
+const VOICE_NUM = '(\\d{1,2}|mười một|mười hai|mười|một|hai|ba|bốn|năm|sáu|bảy|tám|chín)';
+
+// Đổi "3" hoặc "ba" thành số 3
+function voiceNumber(word) {
+  return /^\d+$/.test(word) ? Number(word) : VOICE_NUMBER_WORDS[word];
+}
+
+// Tạo mã ngày từ ngày / tháng / năm nghe được. Thiếu tháng thì lấy tháng này (đã qua thì tháng sau),
+// thiếu năm thì lấy năm nay (đã qua thì năm sau). Ngày không có thật (31/2) thì trả về null
+function voiceMakeDate(day, month, year, todayKey) {
+  const today = new Date(todayKey + 'T00:00');
+  let m = month || (today.getMonth() + 1);
+  let y = year || today.getFullYear();
+  let d = new Date(y, m - 1, day);
+  if (!month && d < today) d = new Date(y, m, day);              // ngày này tháng này đã qua -> tháng sau
+  if (month && !year && d < today) d = new Date(y + 1, m - 1, day);   // đã qua trong năm nay -> năm sau
+  if (d.getDate() !== day) return null;                          // ví dụ 31/2: JavaScript tự nhảy sang tháng 3
+  return dateKey(d.getTime());
+}
+
+// Đọc câu nói, trả về { text, date, deadline, important }
+//   date: mã ngày 'YYYY-MM-DD' hoặc null (không nói ngày)
+//   deadline: 'HH:mm' hoặc null (không nói giờ)
+function voiceParse(spoken, todayKey) {
+  let work  = spoken;                   // câu gốc (giữ chữ hoa), cụm nào hiểu rồi thì xóa đi
+  let lower = spoken.toLowerCase();     // bản chữ thường để tìm cho dễ (dài bằng câu gốc)
+  const result = { text: '', date: null, deadline: null, important: false };
+
+  // Tìm một mẫu trong câu. Thấy thì thay cụm đó bằng dấu cách (ở cả 2 bản) và trả về kết quả tìm
+  function cut(pattern) {
+    const match = new RegExp(VOICE_B + pattern + VOICE_E, 'u').exec(lower);
+    if (!match) return null;
+    const blank = ' '.repeat(match[0].length);
+    work  = work.slice(0, match.index)  + blank + work.slice(match.index + match[0].length);
+    lower = lower.slice(0, match.index) + blank + lower.slice(match.index + match[0].length);
+    return match;
+  }
+
+  // 1. "quan trọng" -> bật ⭐
+  if (cut('quan trọng')) result.important = true;
+
+  // 2. GIỜ: "lúc 3 giờ chiều", "3 giờ 30", "3 giờ rưỡi", "4 giờ kém 15", "15h", "15:30", "8 giờ tối mai"
+  let m = cut('(?:(?:vào|lúc|trước|hạn)\\s+)*' + VOICE_NUM + '\\s*(?:giờ|h|:)' +
+              '(?:\\s*(?:(\\d{1,2})(?:\\s*phút)?|(rưỡi)|kém\\s+(\\d{1,2})(?:\\s*phút)?))?' +
+              '(?:\\s+(sáng|trưa|chiều|tối|đêm)(?:\\s+(nay|mai))?)?');
+  if (m) {
+    let hour = voiceNumber(m[1]);
+    let minute = 0;
+    if (m[2]) minute = Number(m[2]);
+    if (m[3]) minute = 30;                                   // "rưỡi" = 30 phút
+    if (m[4]) { hour = hour - 1; minute = 60 - Number(m[4]); }   // "4 giờ kém 15" = 3:45
+    const period = m[5];
+    if (period === 'trưa' && hour <= 3) hour += 12;          // 1 giờ trưa = 13:00
+    if ((period === 'chiều' || period === 'tối') && hour < 12) hour += 12;
+    if (period === 'đêm' && hour >= 8 && hour < 12) hour += 12;   // 11 giờ đêm = 23:00
+    if (!period && hour >= 1 && hour <= 6) hour += 12;       // không nói buổi: "3 giờ" hiểu là 15:00 (giờ làm việc)
+    if (hour >= 0 && hour <= 23 && minute >= 0 && minute <= 59) {
+      result.deadline = String(hour).padStart(2, '0') + ':' + String(minute).padStart(2, '0');
+    }
+    if (m[6] === 'nay') result.date = todayKey;
+    if (m[6] === 'mai') result.date = addDays(todayKey, 1);
+  }
+
+  // 3. NGÀY (chỉ lấy cụm đầu tiên tìm thấy)
+  if (!result.date && (m = cut('(?:sáng|trưa|chiều|tối|đêm)\\s+(nay|mai)'))) {        // "tối nay", "sáng mai"
+    result.date = m[1] === 'nay' ? todayKey : addDays(todayKey, 1);
+  }
+  if (!result.date && cut('(?:vào\\s+)?(?:ngày\\s+kia|ngày\\s+mốt|mốt)')) {
+    result.date = addDays(todayKey, 2);
+  }
+  // "ngày mai", hoặc chữ "mai" VIẾT THƯỜNG ở cuối câu ("Mai" viết hoa là tên người: "Gọi chị Mai")
+  if (!result.date && (cut('(?:vào\\s+)?ngày\\s+mai') ||
+                       (/(^|\s)mai\s*[.!?]?\s*$/u.test(work) && cut('mai(?=\\s*[.!?]?\\s*$)')))) {
+    result.date = addDays(todayKey, 1);
+  }
+  if (!result.date && cut('(?:trong\\s+)?hôm\\s+nay')) {
+    result.date = todayKey;
+  }
+  if (!result.date && (m = cut('(?:vào\\s+)?(?:(chủ\\s+nhật)|thứ\\s+(hai|ba|tư|bốn|năm|sáu|bảy|[2-7]))' +
+                               '(?:\\s+(tuần\\s+sau|tuần\\s+tới|tuần\\s+này))?'))) {
+    const target = m[1] ? 0 : VOICE_WEEKDAYS[m[2]];
+    const todayWd = new Date(todayKey + 'T00:00').getDay();
+    if (m[3] && m[3].indexOf('này') === -1) {
+      // "thứ hai tuần sau": tuần ở Việt Nam bắt đầu từ Thứ Hai
+      const nextMonday = addDays(todayKey, 7 - (todayWd + 6) % 7);
+      result.date = addDays(nextMonday, (target + 6) % 7);
+    } else {
+      result.date = addDays(todayKey, (target - todayWd + 7) % 7);   // ngày đó sắp tới (hôm nay đúng thứ đó thì là hôm nay)
+    }
+  }
+  // "20/12", "ngày 15 tháng 12", "15 tháng 12 năm 2027" (tìm trước mẫu "ngày 15" để "ngày 20/12" không bị cắt đôi)
+  if (!result.date && (m = cut('(?:vào\\s+)?(?:(?:ngày|mùng|mồng)\\s+)?(\\d{1,2})\\s*(?:/|tháng)\\s*(\\d{1,2})(?:\\s*(?:/|năm)\\s*(\\d{4}))?'))) {
+    result.date = voiceMakeDate(Number(m[1]), Number(m[2]), m[3] ? Number(m[3]) : 0, todayKey);
+  }
+  // "ngày 15", "mùng 3" (tháng này, đã qua thì tháng sau)
+  if (!result.date && (m = cut('(?:vào\\s+)?(?:ngày|mùng|mồng)\\s+(\\d{1,2})'))) {
+    result.date = voiceMakeDate(Number(m[1]), 0, 0, todayKey);
+  }
+
+  // 4. Dọn tên việc: bỏ khoảng trắng thừa, các chữ nối bị bỏ lơ lửng ở đầu / cuối, dấu câu
+  let text = work.replace(/\s+/g, ' ').trim();
+  text = text.replace(/^(nhắc tôi|nhắc mình|nhắc|thêm việc|thêm)\s+/iu, '');
+  let before;
+  do {
+    before = text;
+    text = text.replace(/[\s,.;:!?-]+$/u, '').replace(/^[\s,.;:!?-]+/u, '');
+    text = text.replace(/(^|\s)(vào|lúc|trước|hạn|ngày|là|nhé|nha|và)$/iu, '');
+  } while (text !== before);
+  result.text = text.charAt(0).toUpperCase() + text.slice(1);   // viết hoa chữ đầu
+  return result;
+}
+
+// Hiện dòng báo dưới ô nhập, tự ẩn sau 8 giây
+function voiceShowMessage(text, isError) {
+  voiceMsgEl.textContent = text;
+  voiceMsgEl.classList.toggle('error', !!isError);
+  voiceMsgEl.hidden = false;
+  clearTimeout(voiceMsgTimer);
+  voiceMsgTimer = setTimeout(function () { voiceMsgEl.hidden = true; }, 8000);
+}
+
+// Bấm nút 🎤: bắt đầu nghe. Đang nghe mà bấm lần nữa thì dừng
+function voiceStart() {
+  if (voiceRec) {
+    voiceRec.stop();
+    return;
+  }
+  const rec = new VoiceRecognition();
+  rec.lang = 'vi-VN';          // nghe tiếng Việt
+  rec.interimResults = true;   // đang nói thì đưa chữ ra dần dần
+  let finalText = '';
+  let hadError = false;
+
+  // Nghe được tới đâu thì hiện chữ trong ô nhập tới đó
+  rec.onresult = function (event) {
+    let text = '';
+    let isFinal = false;
+    for (let i = 0; i < event.results.length; i++) {
+      text += event.results[i][0].transcript;
+      if (event.results[i].isFinal) isFinal = true;
+    }
+    input.value = text;
+    if (isFinal) finalText = text;
+  };
+
+  rec.onerror = function (event) {
+    hadError = true;
+    const messages = {
+      'not-allowed': '🎤 Chưa được phép dùng micro. Bấm biểu tượng ổ khóa cạnh địa chỉ trang → cho phép Micro.',
+      'service-not-allowed': '🎤 Trình duyệt chặn nhận giọng nói. Hãy mở trang bằng Chrome hoặc Edge.',
+      'no-speech': '🎤 Không nghe thấy gì. Bấm 🎤 rồi nói lại nhé.',
+      'audio-capture': '🎤 Không tìm thấy micro.',
+      'network': '🎤 Nhận giọng nói cần có mạng Internet.',
+    };
+    if (event.error !== 'aborted') {
+      voiceShowMessage(messages[event.error] || ('🎤 Không nhận được giọng nói (' + event.error + ').'), true);
+    }
+  };
+
+  // Nghe xong (tự dừng khi bạn ngừng nói): thêm việc
+  rec.onend = function () {
+    voiceRec = null;
+    voiceBtn.classList.remove('listening');
+    if (finalText.trim() !== '') {
+      voiceFinish(finalText);
+    } else if (!hadError) {
+      voiceMsgEl.hidden = true;
+    }
+  };
+
+  voiceRec = rec;
+  voiceBtn.classList.add('listening');
+  voiceShowMessage('🎤 Đang nghe... Nói tên việc, có thể kèm ngày giờ. Ví dụ: "Gọi khách lúc 3 giờ chiều mai".');
+  try {
+    rec.start();
+  } catch (error) {
+    voiceRec = null;
+    voiceBtn.classList.remove('listening');
+    voiceShowMessage('🎤 Không bật được micro.', true);
+  }
+}
+
+// Đã có câu nói hoàn chỉnh: hiểu câu rồi thêm việc, báo lại đã thêm gì
+function voiceFinish(spoken) {
+  const parsed = voiceParse(spoken, dateKey(Date.now()));
+  if (parsed.text === '') {
+    input.value = spoken;
+    voiceShowMessage('🎤 Chưa nghe rõ tên việc. Sửa trong ô rồi bấm Thêm nhé.', true);
+    return;
+  }
+  addTodo(parsed.text, { date: parsed.date, deadline: parsed.deadline, important: parsed.important });
+  input.value = '';
+
+  const date = parsed.date || selectedDate;
+  let message = '✅ Đã thêm "' + parsed.text + '" — ' +
+                WEEKDAY_FULL[new Date(date + 'T00:00').getDay()] + ' ' + formatDate(date).slice(0, 5);
+  if (parsed.deadline) message += ', hạn ' + parsed.deadline;
+  if (parsed.important) message += ', ⭐ quan trọng';
+  if (date !== selectedDate) message += ' (đang xem ngày khác: chọn ngày đó để thấy việc)';
+  voiceShowMessage(message);
+}
+
 // ================================================
 // BƯỚC 4: Vẽ danh sách lên trang
 // Mỗi lần dữ liệu thay đổi, ta xóa hết danh sách cũ và vẽ lại từ đầu
@@ -1908,8 +2629,10 @@ function render() {
 // Mỗi thao tác: sửa mảng -> lưu -> vẽ lại
 // ================================================
 
-// Thêm việc mới
-function addTodo(text) {
+// Thêm việc mới. "extra" (không bắt buộc) = { date, deadline, important } khi thêm bằng giọng nói:
+// ngày, giờ hạn và ⭐ nghe được trong câu nói. Bấm nút Thêm thì không có extra
+function addTodo(text, extra) {
+  extra = extra || {};
   const todo = {
     id: Date.now(),   // dùng thời điểm hiện tại (tính bằng mili giây) làm số riêng
     text: text,
@@ -1917,10 +2640,10 @@ function addTodo(text) {
     startedAt: Date.now(),   // ghi lại giờ bắt đầu
     finishedAt: null,        // chưa xong nên chưa có giờ kết thúc
     category: DEFAULT_CATEGORY,
-    date: selectedDate,      // việc thuộc ngày đang xem
-    deadline: null,          // chưa đặt hạn chót
+    date: extra.date || selectedDate,   // việc thuộc ngày đang xem (hoặc ngày nói trong câu)
+    deadline: extra.deadline || null,   // chưa đặt hạn chót (hoặc giờ nói trong câu)
     myDay: false,            // các tag đánh dấu, lúc đầu đều tắt
-    important: false,
+    important: !!extra.important,
     planned: false,
     note: '',                // ghi chú, lúc đầu trống
   };
@@ -2069,6 +2792,9 @@ filterBtns.forEach(function (btn) {
 
 clearBtn.addEventListener('click', clearDone);
 
+// Nút 🎤: bấm để nói, bấm lần nữa để dừng
+voiceBtn.addEventListener('click', voiceStart);
+
 // Chọn ngày khác trong ô sổ xuống -> hiện các việc của ngày đó
 daySelect.addEventListener('change', function () {
   selectedDate = daySelect.value;
@@ -2147,6 +2873,26 @@ fileDefaultBtn.addEventListener('click', onDefaultFileClick);
 fileSaveBtn.addEventListener('click', saveToFile);
 fileOpenBtn.addEventListener('click', openFile);
 fileInput.addEventListener('change', openFromFileInput);
+
+// ----- Đồng bộ ☁️ -----
+syncForm.addEventListener('submit', syncOnLogin);
+syncNowBtn.addEventListener('click', function () {
+  syncConnect();   // nối lại: nhận toàn bộ kho, trộn, gửi phần còn thiếu
+});
+syncLogoutBtn.addEventListener('click', function () {
+  if (confirm('Đăng xuất khỏi đồng bộ?\nViệc trên máy này vẫn còn, chỉ không gửi / nhận với máy khác nữa.')) {
+    syncSignOut();
+  }
+});
+// Có mạng lại: nối kho và gửi các thay đổi đang chờ. Mất mạng: báo cho biết
+window.addEventListener('online', syncConnect);
+window.addEventListener('offline', function () {
+  syncSetStatus('📴 Mất mạng. Thay đổi được giữ lại, có mạng sẽ tự gửi.');
+});
+// Rời khỏi ô đang gõ trong danh sách: nếu có dữ liệu mới từ máy khác đang chờ thì vẽ lại bây giờ
+document.addEventListener('focusout', function () {
+  if (renderPending) setTimeout(renderSoon, 0);
+});
 
 // ----- Đồng hồ Pomodoro -----
 pomoBtn.addEventListener('click', function () {
@@ -2256,14 +3002,29 @@ tagBtns.forEach(function (btn) {
 // BƯỚC 7: Bắt đầu: lấy dữ liệu đã lưu rồi vẽ lên trang
 // ================================================
 load();
+syncInit();     // đọc trạng thái đồng bộ (phải chạy trước lần save() đầu tiên)
 render();
 pomoRender();   // vẽ đồng hồ lần đầu (25:00)
 
-// Lịch luôn hiện, dính liền danh sách việc (bấm nút 📅 Lịch để ẩn)
-openPanel();
+// Trình duyệt có bộ nghe giọng nói thì mới hiện nút 🎤
+if (VoiceRecognition) voiceBtn.hidden = false;
+
+// Lịch luôn hiện, dính liền danh sách việc (bấm nút 📅 Lịch để ẩn).
+// Điện thoại thì không: Lịch là ngăn kéo, bấm nút 📅 Lịch mới mở
+if (!isPhone()) openPanel();
+
+// App điện thoại: đăng ký "người gác cổng" sw.js để mất mạng vẫn mở được app.
+// Chỉ chạy khi trang mở qua mạng (http/https), mở thẳng file (file://) thì bỏ qua
+if ('serviceWorker' in navigator && location.protocol.indexOf('http') === 0) {
+  navigator.serviceWorker.register('sw.js').catch(function () {});
+}
 
 // Tìm và đọc file mặc định TRƯỚC TIÊN (nếu đã chọn từ lần trước)
 initDefaultFile();
+
+// Đồng bộ ☁️: đã đăng nhập từ lần trước thì nối kho luôn (nhận việc mới từ máy khác)
+syncRenderSetup();
+syncConnect();
 
 // Cứ 10 giây kiểm tra chuông một lần, để tới hạn là chuông tự nháy đỏ
 // mà không cần tải lại trang

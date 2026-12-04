@@ -12,19 +12,24 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `pomodoro/style.css`: màu nền theo chế độ, chữ to, khung giữa màn hình.
 - `pomodoro/script.js`: đếm ngược, đổi chế độ, tiếng bíp, nghỉ dài sau 4 phiên, cài số phút.
 - `todo/index.html`: bố cục 3 cột `.layout` = `#side-panel` (Lịch) | `main.card` (việc cần làm) | `#pomo-panel` (Pomodoro).
-- `todo/style.css`: trang trí; cột rộng cố định; chuông nháy đỏ; thu gọn khi < 720px; 3 cỡ: ≥ 1360px = Lịch dính liền khung việc + cột Pomodoro; 1000–1359px = Lịch vẫn dính liền, Pomodoro là cột hẹp 250px đứng cạnh (khung việc co lại, `@container card` thu gọn cột phụ, < 520px ẩn 2 cột giờ); < 1000px = chỉ hiện tờ ghi chú việc gấp `#note-view` (có đồng hồ Pomodoro thu gọn `#note-pomo`).
+- `todo/style.css`: trang trí; cột rộng cố định; khối cuối `@media (max-width: 999px) and (pointer: coarse)` = ĐIỆN THOẠI (hiện lại danh sách, Lịch/Pomodoro thành ngăn kéo `position: fixed`, mỗi việc xếp 2 hàng, ẩn nút thu nhỏ); chuông nháy đỏ; thu gọn khi < 720px; 3 cỡ: ≥ 1360px = Lịch dính liền khung việc + cột Pomodoro; 1000–1359px = Lịch vẫn dính liền, Pomodoro là cột hẹp 250px đứng cạnh (khung việc co lại, `@container card` thu gọn cột phụ, < 520px ẩn 2 cột giờ); < 1000px = chỉ hiện tờ ghi chú việc gấp `#note-view` (có đồng hồ Pomodoro thu gọn `#note-pomo`).
 - `todo/script.js`: thêm/tích/xóa, loại + ưu tiên, giờ, hạn chót, theo ngày, tag + ghi chú (khung chi tiết), loại sửa được (`categories`, mục ⚙️ Cài đặt), lọc theo tag, localStorage + file mặc định tự lưu (tay cầm cất trong IndexedDB) + bản riêng; file `{ app, version: 2, savedAt, categories, todos }`, lịch tháng có tô ngày lễ Việt Nam (`holidaysOfYear`, đổi âm → dương bằng các hàm tiền tố `lunar`), đồng hồ Pomodoro (biến/hàm có tiền tố `pomo`).
+- `todo/script.js` (tiếp): nhập bằng giọng nói (hàm tiền tố `voice`, nút 🎤 `#voice-btn`, `voiceParse(câu, mãNgàyHômNay)` tách ngày/giờ hạn/⭐), đồng bộ Firebase (hàm tiền tố `sync`, mục ☁️ trong ⚙️ Cài đặt, hằng `FIREBASE_CONFIG`), `isPhone()` khớp media điện thoại.
+- `todo/manifest.webmanifest`, `todo/sw.js`, `todo/icon-192.png`, `todo/icon-512.png`: phần "app web" (PWA) để cài lên điện thoại; `sw.js` cất sẵn tệp kiểu mạng trước, kho sau (đổi `CACHE_NAME` khi muốn xóa kho cũ; thêm tệp mới vào trang thì thêm vào `APP_FILES`).
+- `todo/HUONG-DAN-DIEN-THOAI.md`: hướng dẫn tạo Firebase, đưa lên GitHub Pages, cài trên Android, dùng 🎤, kèm các bước tự kiểm tra.
 - `todo/fonts/roboto-*.woff2`: font Roboto (latin, latin-ext, vietnamese; 1 tệp đủ độ đậm 100–900) tải từ Google Fonts, khai báo `@font-face` ở đầu `style.css`.
 - `todo/icon.png`, `todo/icon.ico`: biểu tượng ứng dụng (ô vuông tím xanh + dấu tích trắng), vẽ bằng Python thuần.
 - `todo/cai-dat-ung-dung.bat` → chạy `cai-dat-ung-dung.ps1`: tạo lối tắt "Việc cần làm" (Desktop + Start) mở `index.html` bằng Edge `--app` (cửa sổ riêng như ứng dụng).
 - `.claude/launch.json`: máy chủ xem thử, `pomodoro` cổng 8123, `todo` cổng 8124.
-- `.gitignore`: bỏ qua `.claude/settings.local.json`.
+- `.gitignore`: bỏ qua `.claude/settings.local.json` và dữ liệu thật `todo/todo-data.json`, `todo/todo-ban-rieng_*.json` (kho GitHub công khai).
 
 ## Chạy và kiểm tra
 - Không có build, lint hay test tự động. Trang tĩnh, mở thẳng là chạy.
 - Xem thử trong app: `preview_start` tên `todo` (cổng 8124) hoặc `pomodoro` (cổng 8123); bên dưới là `python -m http.server <cổng> --directory <thư mục>`.
 - Sửa xong: tải lại trang → `read_console_messages` (không được có lỗi) → thử bằng `javascript_tool` (hàm và biến ở cấp ngoài cùng của `script.js` gọi được trực tiếp, ví dụ `render()`, `todos`, `selectedDate`) → chụp màn hình.
-- Thử 3 cỡ cửa sổ bằng `resize_window`: 1400 (3 cột), 1024 (cỡ vừa), 400 (tờ ghi chú). Xong nhớ đặt lại `preset: desktop`.
+- Thử cỡ cửa sổ bằng `resize_window`: 1400 (3 cột), 1024 (cỡ vừa), 900 (chuột → tờ ghi chú), `preset: mobile` (chạm → giao diện điện thoại). Lưu ý: mọi cỡ < 768 đều giả lập điện thoại cảm ứng, nên tờ ghi chú phải thử ở 768–999. Xong nhớ đặt lại `preset: desktop`.
+- Giọng nói: khung xem thử không có micro → thử `voiceParse('Gọi khách lúc 3 giờ chiều ngày mai', '2026-12-04')` và `voiceFinish('...')`.
+- Đồng bộ: chưa có Firebase thì thử bằng tin giả `syncHandleChange('/', { todos: {...} }, 'put')` / `('/', { 'todos/<id>': {...} }, 'patch')`, đặt tạm `syncAuth = {...}`; thử gửi bằng `fetch` giả. Thử xong trả lại `todos`, `categories`, xóa `syncState`, `syncAuth` trong localStorage.
 
 ## Kiến trúc Todo (`todo/script.js`)
 - **Một việc** = `{ id, text, done, startedAt, finishedAt, category, date ('YYYY-MM-DD'), deadline ('HH:mm' | null), myDay, important, planned, note, alarmMuted }`. `id` = `Date.now()` lúc thêm. Trường mới phải có giá trị dự phòng khi đọc.
@@ -32,12 +37,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - **Luồng dữ liệu**: thao tác → sửa `todos` → `save()` → `render()`. `save()` ghi localStorage (`todos`, `categories`) rồi `scheduleFileWrite()` (gộp 0,3 giây, ghi ra file mặc định nếu đã nối). Tay cầm (handle) file cất trong IndexedDB; mở trang thì `initDefaultFile()` đọc file trước, file thắng localStorage (`useLoadedData`).
 - **`render()` vẽ lại tất cả**: danh sách, ô chọn ngày, chuông, panel Lịch (lịch + 4 ô tag + danh sách ngày) và tờ ghi chú `renderNote()`. Ngoại lệ cố ý: đổi giờ hạn và tắt chuông chỉ gọi `updateBells()` để không mất con trỏ.
 - **Hẹn giờ chạy nền** (BƯỚC 7): `updateBells` và `renderNote` mỗi 10 giây, `checkAlarm` mỗi 2 giây (tiếng tít tít; chỉ phát được sau lần bấm đầu tiên vào trang), `pomoTick` mỗi giây khi đồng hồ chạy.
+- **Đồng bộ Firebase** (REST, không SDK): đăng nhập `accounts:signInWithPassword` → `idToken` 1 giờ, gia hạn bằng `refreshToken` (cất ở `syncAuth`, KHÔNG cất mật khẩu). Kho: `users/<uid>/todos/<id>` và `users/<uid>/categories = { list, updatedAt }`. `save()` gọi `syncStamp()` = CHỖ DUY NHẤT đánh dấu thay đổi: so với bản chụp `syncState.snapshot` → việc đổi có `updatedAt = now`, việc biến mất thành bia mộ `{ id, deleted: true, updatedAt }`, cho vào hàng chờ `syncState.pending` (cất localStorage `syncState`). `syncUpload()` gom 1 giây, `PATCH users/<uid>.json` một lần. Nhận về bằng `EventSource` (sự kiện `put`/`patch`) → `syncMerge()`: `updatedAt` mới hơn thắng. Dữ liệu nhận về vẽ bằng `renderSoon()` (đang gõ trong danh sách / mở hộp thoại thì chờ). Firebase bỏ ô `null` → `syncNormalize()` điền lại. `syncInit()` phải chạy trước `save()` đầu tiên.
+- **Giọng nói**: `voiceStart()` dùng `webkitSpeechRecognition` `vi-VN`; nói xong `voiceFinish()` → `voiceParse()` → `addTodo(text, { date, deadline, important })`. "3 giờ" không nói buổi = 15:00; chữ "mai" chỉ hiểu là ngày mai khi viết thường ở cuối câu (tên "Mai" viết hoa).
 - **Pomodoro chỉ có MỘT bộ đếm**; `pomoRender()` vẽ ra cả panel lớn, nút ⏱ trên khung, tiêu đề tab và đồng hồ thu gọn `#note-pomo`. Nút của bản thu gọn chỉ gọi `.click()` nút của panel lớn.
 - **Mốc độ rộng** của cửa sổ: 1360 / 1000 / 720px nằm trong `@media` của CSS; `isDrawerMode()` trong JS phải khớp mốc 1359px. Cột phụ của khung việc co theo `@container card`, không theo cửa sổ.
+- **Điện thoại** = `(max-width: 999px) and (pointer: coarse)` trong CSS và `isPhone()` trong JS (phải khớp). Điện thoại không tự mở Lịch lúc đầu, mở ngăn kéo này thì đóng ngăn kéo kia, chọn ngày xong tự cất Lịch.
 - Các phần tử nằm ngoài `.layout` (`#note-view` và các `<dialog>`: chi tiết, cài đặt có mục File dữ liệu, chuyển ngày) nên không bị ẩn theo cỡ cửa sổ.
 
 ## Quy ước
-- **Mỗi bài chỉ 1 trang HTML** (`index.html`), kèm `style.css` và `script.js`. Không thư viện, framework hay npm.
+- **Mỗi bài chỉ 1 trang HTML** (`index.html`), kèm `style.css` và `script.js`. Không thư viện, framework hay npm. Ngoại lệ đã thống nhất: Todo có thêm `manifest.webmanifest` + `sw.js` (bắt buộc để cài app điện thoại). Firebase gọi bằng `fetch` / `EventSource`, không dùng SDK.
 - **Màu**:
   - Pomodoro: đỏ cam `#d9534f` (làm việc), xanh lá `#3a9d6b` (nghỉ ngắn), xanh dương `#3b7bbf` (nghỉ dài).
   - Todo: nền trang xám tím nhạt `#eef0f8`, điểm nhấn tím xanh `#5b6ee1`, xanh lá `#3a9d6b` = đã xong, đỏ `#d9534f` = chưa xong / quá hạn. Chữ xám `#333` / `#777` / `#999`, viền `#ddd`.
@@ -66,6 +74,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Chèn code JS bằng Python heredoc làm `
 ` trong chuỗi thành xuống dòng thật → JS báo `SyntaxError`, cả trang chết. Sửa xong luôn tải lại trang và xem console.
 - Thêm nút vào góc phải khung làm nút đè lên tiêu đề trên điện thoại → `@media (max-width: 560px)` đẩy `h1` xuống.
+- `read_console_messages` KHÔNG báo lỗi cú pháp của `script.js` (trang chết im lặng, hàm thành `undefined`) → sau khi sửa kiểm tra `typeof <hàm mới>` hoặc `new Function(await (await fetch('script.js')).text())`.
+- Khung xem thử giữ `script.js` / `style.css` cũ trong bộ nhớ đệm → `await fetch('script.js', { cache: 'reload' })` rồi mới `location.reload()`.
+- `preview_start todo` báo đổi sang cổng khác (8124 bận vì phiên khác đang chạy) nhưng `launch.json` ghi cứng 8124 nên máy chủ mới không chạy → mở thẳng `http://localhost:8124` (cùng thư mục).
 
 ## Tiến độ
 **02/12/2026 (tóm tắt)**
@@ -86,7 +97,16 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - CLAUDE.md: thêm mục "Chạy và kiểm tra", "Kiến trúc Todo"; gom gọn mục Tiến độ. Đã commit toàn bộ Todo.
 - Lịch tháng tô màu cam các ngày lễ Việt Nam: 1/1, 30/4, 1/5, 2/9 (`VN_HOLIDAYS_SOLAR`) + Tết (giao thừa → mùng 3) và Giỗ Tổ 10/3 âm, tự tính cho mọi năm (đã đối chiếu Tết 2024–2027, Giỗ Tổ 2023/2025/2026). Rê chuột vào ngày thấy tên lễ. Chưa tính ngày nghỉ bù / ngày nghỉ thêm do Chính phủ công bố từng năm (nghỉ Tết dài hơn, ngày liền kề 2/9).
 
+**04/12/2026 (chiều)**
+- App điện thoại (PWA): manifest + `sw.js` + icon 192/512; giao diện điện thoại riêng (chạm tay), máy tính thu nhỏ vẫn là tờ ghi chú.
+- Nút 🎤 nói để thêm việc, tự hiểu ngày / giờ hạn / "quan trọng" (đã thử ~25 câu mẫu).
+- Đồng bộ Firebase: code xong + đã thử luật trộn bằng dữ liệu giả. Đã điền `FIREBASE_CONFIG` (dự án `first-todo-project-3d068`, kho Singapore `asia-southeast1`); đã kiểm tra: Email/Password bật, người chưa đăng nhập bị chặn (401). CHƯA thử đăng nhập thật (tôi tự đăng nhập).
+- `.gitignore` bỏ qua dữ liệu thật; viết `todo/HUONG-DAN-DIEN-THOAI.md`.
+
 **Việc tiếp theo**
+- Đăng nhập ☁️ bằng tài khoản thật → thử 2 tab (giả 2 máy), thử mất mạng.
+- Khung xem thử của app báo "An unknown error occurred when fetching the script" khi đăng ký `sw.js` (lần đầu thì được) → kiểm tra mất mạng vẫn mở app trên điện thoại thật.
+- Tạo kho GitHub, push, bật Pages → cài lên Android, thử micro thật.
 - Thử trên Edge thật (lối tắt Desktop), vì khung trình duyệt của app không thử được: file mặc định (chọn, tự lưu, mở lại trang tự đọc), Lưu/Mở bản riêng, tiếng "tít tít" khi quá hạn, font Roboto khi mở bằng `file://`.
 - Ngồi chờ thử chuông tự chuyển sang nháy đỏ đúng lúc tới giờ hạn (mới thử bằng dữ liệu giả).
 - Làm rõ quy ước "chỉ 1 file HTML": giữ 3 tệp như hiện tại hay gộp CSS/JS vào `index.html`.
