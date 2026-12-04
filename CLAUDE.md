@@ -13,7 +13,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `pomodoro/script.js`: đếm ngược, đổi chế độ, tiếng bíp, nghỉ dài sau 4 phiên, cài số phút.
 - `todo/index.html`: bố cục 3 cột `.layout` = `#side-panel` (Lịch) | `main.card` (việc cần làm) | `#pomo-panel` (Pomodoro).
 - `todo/style.css`: trang trí; cột rộng cố định; chuông nháy đỏ; thu gọn khi < 720px; 2 panel bên rộng 280px bằng nhau, màn hình < 1360px thì thành ngăn kéo trượt ra 2 bên.
-- `todo/script.js`: thêm/tích/xóa, loại + ưu tiên, giờ, hạn chót, theo ngày, localStorage + file `todo-data.json` (`{ app, version, savedAt, todos }`), lịch tháng, đồng hồ Pomodoro (biến/hàm có tiền tố `pomo`).
+- `todo/script.js`: thêm/tích/xóa, loại + ưu tiên, giờ, hạn chót, theo ngày, tag + ghi chú (khung chi tiết), localStorage + file `todo-data.json` (`{ app, version, savedAt, todos }`), lịch tháng, đồng hồ Pomodoro (biến/hàm có tiền tố `pomo`).
 - `.claude/launch.json`: máy chủ xem thử, `pomodoro` cổng 8123, `todo` cổng 8124.
 - `.gitignore`: bỏ qua `.claude/settings.local.json`.
 
@@ -55,6 +55,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Todo: side panel "📅 Lịch" (lịch tháng có chấm đỏ/xanh, bấm ngày nào cũng xem được kể cả tương lai; danh sách ngày Sắp tới / Hôm nay / Đã qua). File dữ liệu `todo-data.json`: "Lưu ra file" / "Mở file"; Chrome/Edge tự ghi vào file sau mỗi thay đổi.
 - Todo: gắn đồng hồ Pomodoro vào cột phải (nút ⏱ góc phải khung, đóng panel vẫn chạy, nút hiện số phút còn lại). Bố cục 3 cột cân nhau, `isDrawerMode()` khớp với `@media (max-width: 1359px)`.
 - Todo: bỏ dòng tóm tắt `#day-summary` (trùng ô chọn ngày). Pomodoro: nút chế độ chỉ báo, không đổi chế độ (chỉ tự chuyển khi hết giờ); hết nghỉ ngắn thì chờ bấm Bắt đầu. Thêm loại 🤝 Gặp khách hàng (ưu tiên 1.5, `warnBefore: 30` → chuông nháy đỏ trước hạn 30 phút).
+- Todo: tag `TAGS` (`myDay`, `important`, `planned` — trường true/false của việc) + ngôi sao ⭐ bên phải tên việc; ô tích hoàn thành tròn (`.done-check`, `appearance: none`); bấm tên việc mở `<dialog id="detail-dialog">` (sửa tên, xem thông tin, bật tag, ghi chú `todo.note`). Việc đã xong chỉ sửa được ghi chú.
 
 **Việc tiếp theo**
 - Thử "Lưu ra file" / "Mở file" và tự lưu trên Chrome hoặc Edge thật (khung trình duyệt của app không thử được).

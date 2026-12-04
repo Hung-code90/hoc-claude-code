@@ -29,6 +29,15 @@ const CATEGORIES = [
 ];
 const DEFAULT_CATEGORY = 'other';   // việc mới thêm sẽ mang loại này
 
+// Các tag đánh dấu, giống nhãn dán lên việc. Mỗi tag là một trường đúng/sai (true/false) của việc
+//   key   : tên trường lưu trong việc, ví dụ todo.myDay = true
+//   label : chữ hiện cho người xem
+const TAGS = [
+  { key: 'myDay',     label: '☀️ Ngày của tôi' },
+  { key: 'important', label: '⭐ Quan trọng' },
+  { key: 'planned',   label: '📅 Đã lên kế hoạch' },
+];
+
 // Lấy số phút báo trước của một việc (theo loại). Loại thường thì 0 = tới hạn mới nháy
 function warnMinutesOf(todo) {
   const value = todo.category || DEFAULT_CATEGORY;
@@ -105,6 +114,16 @@ const pomoWorkInput  = document.getElementById('pomo-work-min');
 const pomoShortInput = document.getElementById('pomo-short-min');
 const pomoLongInput  = document.getElementById('pomo-long-min');
 const pomoSaveBtn    = document.getElementById('pomo-save-btn');
+
+// Khung chi tiết công việc
+const detailDialog = document.getElementById('detail-dialog');
+const detailClose  = document.getElementById('detail-close');
+const detailName   = document.getElementById('detail-name');
+const detailInfo   = document.getElementById('detail-info');
+const detailNote   = document.getElementById('detail-note');
+const detailLock   = document.getElementById('detail-lock');
+const tagBtns      = document.querySelectorAll('.tag-btn');
+let detailId = null;   // id của việc đang mở trong khung chi tiết (null = chưa mở)
 
 // ================================================
 // BƯỚC 3: Lưu và lấy dữ liệu (localStorage)
@@ -447,6 +466,116 @@ function createDeadlineInput(todo, bell) {
     updateBells();
   });
   return input;
+}
+
+// ----- Ô TÊN VIỆC, TAG và KHUNG CHI TIẾT -----
+
+// Tạo ô tên việc:  [tên việc       ] [☆]
+//                  [☀️ Ngày của tôi ]
+// Bấm vào tên thì mở khung chi tiết. Bấm ngôi sao thì bật/tắt "Quan trọng"
+function createTextCell(todo) {
+  const cell = document.createElement('div');
+  cell.className = 'text';
+
+  // Phần bấm được: tên việc và dòng tag bên dưới
+  const body = document.createElement('div');
+  body.className = 'text-body';
+  body.title = 'Bấm để xem chi tiết và ghi chú';
+  body.addEventListener('click', function () {
+    openDetail(todo.id);
+  });
+
+  // Tên việc. Dùng textContent để chữ người dùng gõ luôn hiện đúng là chữ
+  const title = document.createElement('span');
+  title.className = 'text-title';
+  title.textContent = todo.text;
+  body.append(title);
+
+  // Dòng tag nhỏ: chỉ hiện những tag đang bật, thêm 📝 nếu có ghi chú
+  const tagLine = document.createElement('span');
+  tagLine.className = 'tag-line';
+  TAGS.forEach(function (tag) {
+    if (tag.key === 'important') return;   // "Quan trọng" đã có ngôi sao bên phải rồi
+    if (todo[tag.key]) addTagChip(tagLine, tag.label);
+  });
+  if (todo.note) addTagChip(tagLine, '📝 Có ghi chú');
+  if (tagLine.children.length > 0) body.append(tagLine);   // không có tag thì không thêm dòng
+
+  // Ngôi sao Quan trọng: ☆ rỗng = tắt, ★ đặc = bật
+  const star = document.createElement('button');
+  star.className = 'star-btn';
+  star.classList.toggle('on', Boolean(todo.important));
+  star.textContent = todo.important ? '★' : '☆';
+  star.title = todo.important ? 'Bỏ đánh dấu Quan trọng' : 'Đánh dấu Quan trọng';
+  star.disabled = todo.done;   // việc đã xong thì khóa
+  star.addEventListener('click', function () {
+    toggleTag(todo.id, 'important');
+  });
+
+  cell.append(body, star);
+  return cell;
+}
+
+// Thêm một "nhãn" nhỏ vào dòng tag
+function addTagChip(tagLine, label) {
+  const chip = document.createElement('span');
+  chip.className = 'tag-chip';
+  chip.textContent = label;
+  tagLine.append(chip);
+}
+
+// Bật/tắt một tag của việc (key là 'myDay', 'important' hoặc 'planned')
+function toggleTag(id, key) {
+  const todo = todos.find(function (t) { return t.id === id; });
+  if (!todo || todo.done) return;   // việc đã xong thì không cho đổi
+  todo[key] = !todo[key];           // đang bật thì tắt, đang tắt thì bật
+  save();
+  render();
+  if (detailDialog.open) renderDetail();   // khung chi tiết đang mở thì vẽ lại luôn
+}
+
+// Mở khung chi tiết của một việc
+function openDetail(id) {
+  detailId = id;
+  renderDetail();
+  detailDialog.showModal();   // showModal(): hiện hộp thoại ở giữa, làm mờ phía sau
+}
+
+// Điền thông tin của việc đang mở vào khung chi tiết
+function renderDetail() {
+  const todo = todos.find(function (t) { return t.id === detailId; });
+  if (!todo) return;
+
+  detailName.value = todo.text;
+  detailName.disabled = todo.done;   // việc đã xong thì không đổi tên được
+
+  // Bảng thông tin: mỗi dòng gồm tên (dt) và giá trị (dd)
+  const cat = CATEGORIES.find(function (c) { return c.value === (todo.category || DEFAULT_CATEGORY); });
+  detailInfo.textContent = '';
+  addDetailRow('Trạng thái', todo.done ? '✅ Đã xong' : '❌ Chưa xong');
+  addDetailRow('Ngày', formatDate(getDate(todo)));
+  addDetailRow('Loại', cat ? cat.label : '—');
+  addDetailRow('Bắt đầu', formatClock(todo.startedAt || todo.id));
+  addDetailRow('Kết thúc', formatClock(todo.finishedAt));
+  addDetailRow('Hạn', todo.deadline || '—');
+
+  // Tô đậm các tag đang bật
+  tagBtns.forEach(function (btn) {
+    btn.classList.toggle('on', Boolean(todo[btn.dataset.tag]));
+    btn.disabled = todo.done;
+  });
+
+  detailNote.value = todo.note || '';   // việc cũ chưa có ghi chú thì để trống
+  detailLock.hidden = !todo.done;
+}
+
+// Thêm một dòng vào bảng thông tin của khung chi tiết
+function addDetailRow(name, value) {
+  const dt = document.createElement('dt');
+  dt.textContent = name;
+  const dd = document.createElement('dd');
+  dd.textContent = value;
+  detailInfo.append(dt, dd);
 }
 
 // Kiểm tra tất cả chuông trên trang: quá hạn mà chưa xong thì nháy đỏ
@@ -823,9 +952,10 @@ function render() {
     const li = document.createElement('li');      // tạo dòng mới
     if (todo.done) li.classList.add('done');      // đã xong thì gắn class "done" để CSS gạch ngang
 
-    // Ô tích hoàn thành. Đã tích rồi thì khóa lại, không bỏ tích được
+    // Ô tích hoàn thành (hình tròn). Đã tích rồi thì khóa lại, không bỏ tích được
     const checkbox = document.createElement('input');
     checkbox.type = 'checkbox';
+    checkbox.className = 'done-check';
     checkbox.checked = todo.done;
     if (todo.done) {
       checkbox.disabled = true;
@@ -837,10 +967,8 @@ function render() {
       });
     }
 
-    // Chữ nội dung. Dùng textContent để chữ người dùng gõ luôn hiện đúng là chữ
-    const text = document.createElement('span');
-    text.className = 'text';
-    text.textContent = todo.text;
+    // Ô tên việc: tên + dòng tag + ngôi sao. Bấm vào tên thì mở khung chi tiết
+    const text = createTextCell(todo);
 
     // Nút xóa
     const del = document.createElement('button');
@@ -935,6 +1063,10 @@ function addTodo(text) {
     category: DEFAULT_CATEGORY,
     date: selectedDate,      // việc thuộc ngày đang xem
     deadline: null,          // chưa đặt hạn chót
+    myDay: false,            // các tag đánh dấu, lúc đầu đều tắt
+    important: false,
+    planned: false,
+    note: '',                // ghi chú, lúc đầu trống
   });
   save();
   render();
@@ -1113,6 +1245,7 @@ panelClose.addEventListener('click', closePanel);
 
 // Nhấn phím Esc thì đóng cả 2 panel (đồng hồ vẫn chạy)
 document.addEventListener('keydown', function (event) {
+  if (detailDialog.open) return;   // đang mở khung chi tiết thì Esc chỉ đóng khung đó
   if (event.key === 'Escape') {
     closePanel();
     closePomo();
@@ -1175,6 +1308,46 @@ pomoModeBtns.forEach(function (btn) {
 });
 
 pomoSaveBtn.addEventListener('click', pomoSaveSettings);
+
+// ----- Khung chi tiết công việc -----
+detailClose.addEventListener('click', function () {
+  detailDialog.close();
+});
+
+// Đóng khung (bằng ✕ hoặc phím Esc) thì vẽ lại danh sách để dòng tag / 📝 cập nhật
+detailDialog.addEventListener('close', function () {
+  detailId = null;
+  render();
+});
+
+// Đổi tên việc (chạy khi gõ xong và rời ô, hoặc nhấn Enter)
+detailName.addEventListener('change', function () {
+  const todo = todos.find(function (t) { return t.id === detailId; });
+  const text = detailName.value.trim();
+  if (!todo || todo.done) return;
+  if (text === '') {
+    detailName.value = todo.text;   // không cho để tên trống: trả lại tên cũ
+    return;
+  }
+  todo.text = text;
+  save();
+  render();
+});
+
+// Ghi chú: gõ tới đâu lưu tới đó (chưa vẽ lại danh sách để khỏi mất con trỏ)
+detailNote.addEventListener('input', function () {
+  const todo = todos.find(function (t) { return t.id === detailId; });
+  if (!todo) return;
+  todo.note = detailNote.value;
+  save();
+});
+
+// 3 nút tag trong khung chi tiết
+tagBtns.forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    toggleTag(detailId, btn.dataset.tag);
+  });
+});
 
 // ================================================
 // BƯỚC 7: Bắt đầu: lấy dữ liệu đã lưu rồi vẽ lên trang

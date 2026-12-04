@@ -146,6 +146,34 @@
 
   </div><!-- hết .layout -->
 
+  <!-- ===== KHUNG CHI TIẾT CÔNG VIỆC (hiện ra khi bấm vào tên một việc) =====
+       Thẻ <dialog> là "hộp thoại" có sẵn của trình duyệt, không cần thư viện -->
+  <dialog id="detail-dialog">
+    <div class="panel-head">
+      <h2>📋 Chi tiết công việc</h2>
+      <button id="detail-close" class="panel-close" title="Đóng">✕</button>
+    </div>
+
+    <label class="detail-label" for="detail-name">Tên việc</label>
+    <input type="text" id="detail-name" maxlength="100">
+
+    <!-- Thông tin của việc. JavaScript sẽ điền vào -->
+    <dl id="detail-info" class="detail-info"></dl>
+
+    <!-- Các tag đánh dấu. "data-tag" cho JavaScript biết nút nào là tag nào -->
+    <p class="detail-label">Tag</p>
+    <div class="detail-tags">
+      <button class="tag-btn" data-tag="myDay">☀️ Ngày của tôi</button>
+      <button class="tag-btn" data-tag="important">⭐ Quan trọng</button>
+      <button class="tag-btn" data-tag="planned">📅 Đã lên kế hoạch</button>
+    </div>
+
+    <label class="detail-label" for="detail-note">Ghi chú</label>
+    <textarea id="detail-note" rows="5" placeholder="Ghi chú, đường link, việc cần nhớ..."></textarea>
+
+    <p id="detail-lock" class="detail-lock" hidden>🔒 Việc đã xong: chỉ sửa được ghi chú.</p>
+  </dialog>
+
   <!-- Nối "bộ não" JavaScript. Đặt cuối để các phần tử ở trên đã có sẵn -->
   <script src="script.js"></script>
 </body>
