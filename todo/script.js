@@ -417,6 +417,16 @@ async function useDefaultFile(handle) {
   fileHandle = handle;
   showDefaultButton('Đổi file mặc định');
 
+  // Đang bật đồng bộ ☁️: KHO TRÊN MẠNG là bản chính, file chỉ là BẢN SAO LƯU.
+  // Không được lấy dữ liệu trong file đè lên danh sách: file có thể cũ hơn (chưa có việc thêm trên
+  // điện thoại), đè lên sẽ làm mất việc đó và còn gửi lệnh xóa lên kho. Chỉ ghi dữ liệu hiện tại vào file.
+  if (syncAuth) {
+    await writeToFile();
+    setFileStatus('✅ File mặc định "' + handle.name + '" là bản sao lưu (đang bật đồng bộ ☁️ nên dữ liệu chính ' +
+                  'lấy từ kho trên mạng). Mọi thay đổi vẫn tự lưu vào file này.');
+    return;
+  }
+
   if (text.trim() === '') {
     // File mới tinh, chưa có gì: ghi dữ liệu đang có trên trang vào
     await writeToFile();

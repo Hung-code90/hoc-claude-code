@@ -74,6 +74,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - Chèn code JS bằng Python heredoc làm `
 ` trong chuỗi thành xuống dòng thật → JS báo `SyntaxError`, cả trang chết. Sửa xong luôn tải lại trang và xem console.
 - Thêm nút vào góc phải khung làm nút đè lên tiêu đề trên điện thoại → `@media (max-width: 560px)` đẩy `h1` xuống.
+- Đồng bộ "không chạy" giữa điện thoại và máy tính: máy tính đọc file mặc định `todo-data.json` (cũ) SAU khi đã nhận việc mới từ kho → file đè lên danh sách, việc từ điện thoại biến mất và `syncStamp()` gửi bia mộ xóa nó lên kho → khi đã đăng nhập ☁️, `useDefaultFile()` không lấy dữ liệu file nữa, chỉ ghi ra file làm bản sao lưu. Luật chung: mọi chỗ THAY cả danh sách (`useLoadedData`) đều thắng kho vì được đóng dấu giờ mới — chỉ dùng khi người dùng chủ động chọn.
 - `read_console_messages` KHÔNG báo lỗi cú pháp của `script.js` (trang chết im lặng, hàm thành `undefined`) → sau khi sửa kiểm tra `typeof <hàm mới>` hoặc `new Function(await (await fetch('script.js')).text())`.
 - Khung xem thử giữ `script.js` / `style.css` cũ trong bộ nhớ đệm → `await fetch('script.js', { cache: 'reload' })` rồi mới `location.reload()`.
 - `preview_start todo` báo đổi sang cổng khác (8124 bận vì phiên khác đang chạy) nhưng `launch.json` ghi cứng 8124 nên máy chủ mới không chạy → mở thẳng `http://localhost:8124` (cùng thư mục).
