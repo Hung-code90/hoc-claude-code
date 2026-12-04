@@ -1688,6 +1688,41 @@ input.deadline:focus {
   #list-head {
     display: none;                /* dòng tiêu đề cột không còn khớp khi xếp 2 hàng */
   }
+  /* Nút 🎤 nổi ở GIỮA ĐÁY màn hình, ngay trên thanh Home (JS đã chuyển nút ra thẳng <body>).
+     env(safe-area-inset-bottom) = phần đáy máy dành cho thanh Home, nút nằm cao hơn phần đó */
+  body > .voice-btn {
+    position: fixed;
+    left: 50%;
+    bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translateX(-50%);  /* dịch sang trái nửa bề rộng nút = đúng giữa */
+    z-index: 40;                  /* nổi trên danh sách, dưới ngăn kéo Lịch / Pomodoro */
+    width: 68px;
+    height: 68px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: #5b6ee1;
+    color: white;
+    box-shadow: 0 6px 18px rgba(40, 50, 110, 0.35);
+  }
+  body > .voice-btn[hidden] {
+    display: none;
+  }
+  body > .voice-btn svg {
+    width: 30px;
+    height: 30px;
+  }
+  body > .voice-btn.listening {   /* đang nghe: đỏ, nháy nhẹ */
+    background: #d9534f;
+    animation: voice-pulse-big 1s infinite;
+  }
+  body {
+    padding-bottom: 110px;        /* chừa chỗ để việc cuối danh sách không bị nút che */
+  }
+}
+@keyframes voice-pulse-big {
+  50% { box-shadow: 0 0 0 10px rgba(217, 83, 79, 0.25); }
 }
 
 /* ===== Mục "☁️ Đồng bộ" trong khung Cài đặt ===== */

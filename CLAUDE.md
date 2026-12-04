@@ -12,7 +12,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `pomodoro/style.css`: màu nền theo chế độ, chữ to, khung giữa màn hình.
 - `pomodoro/script.js`: đếm ngược, đổi chế độ, tiếng bíp, nghỉ dài sau 4 phiên, cài số phút.
 - `todo/index.html`: bố cục 3 cột `.layout` = `#side-panel` (Lịch) | `main.card` (việc cần làm) | `#pomo-panel` (Pomodoro).
-- `todo/style.css`: trang trí; cột rộng cố định; khối cuối `@media (max-width: 999px) and (pointer: coarse)` = ĐIỆN THOẠI (hiện lại danh sách, Lịch/Pomodoro thành ngăn kéo `position: fixed`, mỗi việc xếp 2 hàng, ẩn nút thu nhỏ); chuông nháy đỏ; thu gọn khi < 720px; 3 cỡ: ≥ 1360px = Lịch dính liền khung việc + cột Pomodoro; 1000–1359px = Lịch vẫn dính liền, Pomodoro là cột hẹp 250px đứng cạnh (khung việc co lại, `@container card` thu gọn cột phụ, < 520px ẩn 2 cột giờ); < 1000px = chỉ hiện tờ ghi chú việc gấp `#note-view` (có đồng hồ Pomodoro thu gọn `#note-pomo`).
+- `todo/style.css`: trang trí; cột rộng cố định; khối cuối `@media (max-width: 999px) and (pointer: coarse)` = ĐIỆN THOẠI (hiện lại danh sách, Lịch/Pomodoro thành ngăn kéo `position: fixed`, mỗi việc xếp 2 hàng, ẩn nút thu nhỏ, nút 🎤 tròn to nổi giữa đáy màn hình `body > .voice-btn` — JS chuyển `#voice-btn` ra `<body>` khi `isPhone()` vì `.card` có `container-type` làm `position: fixed` không dính màn hình); chuông nháy đỏ; thu gọn khi < 720px; 3 cỡ: ≥ 1360px = Lịch dính liền khung việc + cột Pomodoro; 1000–1359px = Lịch vẫn dính liền, Pomodoro là cột hẹp 250px đứng cạnh (khung việc co lại, `@container card` thu gọn cột phụ, < 520px ẩn 2 cột giờ); < 1000px = chỉ hiện tờ ghi chú việc gấp `#note-view` (có đồng hồ Pomodoro thu gọn `#note-pomo`).
 - `todo/script.js`: thêm/tích/xóa, loại + ưu tiên, giờ, hạn chót, theo ngày, tag + ghi chú (khung chi tiết), loại sửa được (`categories`, mục ⚙️ Cài đặt), lọc theo tag, localStorage + file mặc định tự lưu (tay cầm cất trong IndexedDB) + bản riêng; file `{ app, version: 2, savedAt, categories, todos }`, lịch tháng có tô ngày lễ Việt Nam (`holidaysOfYear`, đổi âm → dương bằng các hàm tiền tố `lunar`), đồng hồ Pomodoro (biến/hàm có tiền tố `pomo`).
 - `todo/script.js` (tiếp): nhập bằng giọng nói (hàm tiền tố `voice`, nút 🎤 `#voice-btn`, `voiceParse(câu, mãNgàyHômNay)` tách ngày/giờ hạn/⭐), đồng bộ Firebase (hàm tiền tố `sync`, mục ☁️ trong ⚙️ Cài đặt, hằng `FIREBASE_CONFIG`), `isPhone()` khớp media điện thoại.
 - `todo/manifest.webmanifest`, `todo/sw.js`, `todo/icon-192.png`, `todo/icon-512.png`: phần "app web" (PWA) để cài lên điện thoại; `sw.js` cất sẵn tệp kiểu mạng trước, kho sau (đổi `CACHE_NAME` khi muốn xóa kho cũ; thêm tệp mới vào trang thì thêm vào `APP_FILES`).
@@ -104,10 +104,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `.gitignore` bỏ qua dữ liệu thật; viết `todo/HUONG-DAN-DIEN-THOAI.md`.
 
 **Việc tiếp theo**
-- Đăng nhập ☁️ bằng tài khoản thật → thử 2 tab (giả 2 máy), thử mất mạng.
-- Khung xem thử của app báo "An unknown error occurred when fetching the script" khi đăng ký `sw.js` (lần đầu thì được) → kiểm tra mất mạng vẫn mở app trên điện thoại thật.
-- Tạo kho GitHub, push, bật Pages → cài lên Android, thử micro thật.
+- Chưa thử trên điện thoại: micro thật (🎤) và mất mạng vẫn mở app. (Khung xem thử localhost không đăng ký lại được `sw.js`, trên https thì được.)
+- Đã lên mạng: kho `github.com/Hung-code90/hoc-claude-code` (nhánh `master`), app ở `https://hung-code90.github.io/hoc-claude-code/todo/` (đã kiểm tra: `sw.js` đăng ký được trên https). Đã cài lên Android, đồng bộ Edge ↔ điện thoại chạy tốt (04/12/2026).
 - Thử trên Edge thật (lối tắt Desktop), vì khung trình duyệt của app không thử được: file mặc định (chọn, tự lưu, mở lại trang tự đọc), Lưu/Mở bản riêng, tiếng "tít tít" khi quá hạn, font Roboto khi mở bằng `file://`.
 - Ngồi chờ thử chuông tự chuyển sang nháy đỏ đúng lúc tới giờ hạn (mới thử bằng dữ liệu giả).
 - Làm rõ quy ước "chỉ 1 file HTML": giữ 3 tệp như hiện tại hay gộp CSS/JS vào `index.html`.
-- Gợi ý: lưu cài đặt số phút Pomodoro vào localStorage; đưa trang lên mạng (Netlify Drop / Artifact).
+- Gợi ý: lưu cài đặt số phút Pomodoro vào localStorage.

@@ -3009,6 +3009,11 @@ pomoRender();   // vẽ đồng hồ lần đầu (25:00)
 // Trình duyệt có bộ nghe giọng nói thì mới hiện nút 🎤
 if (VoiceRecognition) voiceBtn.hidden = false;
 
+// Điện thoại: chuyển nút 🎤 ra ngoài khung việc, để CSS đặt nó nổi ở GIỮA ĐÁY màn hình
+// (ngay trên thanh Home, ngón cái bấm được khi đang đi đường).
+// Phải chuyển ra ngoài vì khung việc có "container-type", nút nằm trong đó không dính được vào đáy màn hình
+if (isPhone()) document.body.appendChild(voiceBtn);
+
 // Lịch luôn hiện, dính liền danh sách việc (bấm nút 📅 Lịch để ẩn).
 // Điện thoại thì không: Lịch là ngăn kéo, bấm nút 📅 Lịch mới mở
 if (!isPhone()) openPanel();
